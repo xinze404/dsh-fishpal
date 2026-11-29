@@ -74,6 +74,39 @@ try {
   // 打回一条不存在的，不该报成成功
   const miss = bottle.rejectDraft(dir, 'no-such-id', '随便');
   ok('打回不存在的草稿会失败而不是假装成功', miss?.ok === false);
+
+  // ── 5. 回信那条通道（岸问「其他审批通道也是吗」时一起补的）──────────
+  ok('回信：空数组返回空串', bottle.formatReplyRejectHint([]) === '');
+  ok('回信：null 返回空串', bottle.formatReplyRejectHint(null) === '');
+
+  const rhint = bottle.formatReplyRejectHint([
+    { text: '我也想去看看', note: '别答应得这么快' },
+    { text: '第二条', note: '' },
+  ]);
+  ok('回信：开头有 ⚠ 和条数', rhint.startsWith('\n\n⚠ 有 2 条回信被主人打回了'));
+  ok('回信：带了主人原话', rhint.includes('他说的：别答应得这么快'));
+  ok('回信：带了被打回的正文', rhint.includes('被打回的是：「我也想去看看」'));
+  ok('回信：没留意见时说清楚', rhint.includes('他没留意见'));
+  ok(
+    '回信：说清了「重写一条」而不是「改原来那句」',
+    rhint.includes('一只瓶子只说一句') && rhint.includes('重写一条'),
+  );
+
+  // 端到端：真写一条回信 → 真打回 → 真从盘上读回来
+  const madeReply = bottle.createReplyDraft(dir, { bottleId: 'bv-test-1', text: '我也想去看' });
+  ok('回信草稿写进去了', madeReply?.ok === true, JSON.stringify(madeReply));
+
+  const rejReply = bottle.rejectReply(dir, 'bv-test-1', '别答应这么快');
+  ok('回信打回成功', rejReply?.ok === true, JSON.stringify(rejReply));
+
+  const rejReplies = bottle.listRejectedReplies(dir);
+  ok('listRejectedReplies 查得到 1 条', rejReplies.length === 1, `实际 ${rejReplies.length}`);
+  ok('回信的原话存在盘上', rejReplies[0]?.note === '别答应这么快');
+  ok('回信正文也在', rejReplies[0]?.text === '我也想去看');
+  ok('回信打回后不再是待放行的草稿', bottle.listReplyDrafts(dir).length === 0);
+
+  const e2eReply = bottle.formatReplyRejectHint(rejReplies);
+  ok('回信端到端能拼出提示', e2eReply.includes('别答应这么快') && e2eReply.includes('我也想去看'));
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
