@@ -30,6 +30,7 @@
   },
   "files": [
     "lib",
+    "tests",
     "assets",
     "icon.svg",
     "cordis.patch.yml",
