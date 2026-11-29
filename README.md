@@ -52,7 +52,21 @@ outbox 重发、限流、SAS 核对、本地信箱、双击就能打开的信件
 
 ## 装
 
-### 你拿到的是一个 zip
+### 一条命令（推荐）
+
+```powershell
+dsh plugin --profile web add dsh-fishpal
+```
+
+`--profile web` 是你的 profile 名，不知道就填 `web`。
+
+它会从 npm 拉 `dsh-fishpal`，自动把 `mqtt` 依赖一起装好，来源可追溯（就是 [npm 上的这个包](https://www.npmjs.com/package/dsh-fishpal)）。
+
+装完**重启 DSH**。
+
+### 离线装（没有 npm，或者网络不通）
+
+拿到的是 `fishpal-plugin.zip` 的话：
 
 ```powershell
 # 1. 解压到哪都行，路径别带空格最省事
@@ -62,11 +76,9 @@ Expand-Archive -Path "fishpal-plugin.zip" -DestinationPath "D:\fishpal" -Force
 # 2. 确认目录对：这一层里直接能看到 package.json
 dir D:\fishpal\package.json
 
-# 3. 装进 DSH（--profile web 是你的 profile 名，不知道就用 web）
+# 3. 装进 DSH
 dsh plugin --profile web add "D:\fishpal"
 ```
-
-装完**重启 DSH**。
 
 > ★ **`<插件目录>` 是"里面有 package.json 的那一层"，不是 zip 本身，也不是它的上一层。**
 > 解压后如果多套了一层（`D:\fishpal\fishpal\package.json`），填 `D:\fishpal\fishpal`。
@@ -74,7 +86,7 @@ dsh plugin --profile web add "D:\fishpal"
 
 ### 装的时候会拉一个依赖
 
-`mqtt` 这一个包，`dsh plugin add` 会自动装。**需要能上 npm。**
+`mqtt` 这一个包。走 npm 那条命令时会自动装，**需要能上 npm**。
 如果你的网络装不下来，先单独跑一次 `npm i` 在插件目录里，再 `dsh plugin add`。
 
 ### 想验证装好了没
