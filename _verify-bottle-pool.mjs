@@ -15,6 +15,7 @@
 import crypto from 'node:crypto';
 import * as P from './lib/protocol.js';
 import * as bottle from './lib/bottle.js';
+import * as pow from './lib/bottle-pow.js';
 import { signPayload } from './lib/crypto.js';
 
 let pass = 0;
@@ -40,8 +41,11 @@ function mkAnon() {
   };
 }
 
-/** 按 buildBottlePacket 的结构造一份报文 */
-function mkPacket(anon, over = {}) {
+/** 按 buildBottlePacket 的结构造一份报文
+ *  ★ 2026-11-29 安全模型：报文必须带 PoW，nonce 要在签名之前进 payload。
+ *    加了这个之后这里也变 async —— 测试真的在算力，不是假装。
+ */
+async function mkPacket(anon, over = {}) {
   const payload = {
     type: 'bottle',
     ver: 1,
@@ -55,6 +59,12 @@ function mkPacket(anon, over = {}) {
     expire_at: null,
     ...over,
   };
+  const solved = await pow.solvePow(payload.text, {
+    bottleId: payload.bottle_id,
+    anonPub: payload.anon_pub,
+  });
+  if (!solved.ok) throw new Error('PoW 没算出来：' + solved.reason);
+  payload.nonce = solved.nonce;
   const signature = signPayload(JSON.stringify(payload), anon.signPriv);
   return { ...payload, signature };
 }
@@ -70,7 +80,7 @@ console.log('=== 漂流瓶广播 ===\n');
 {
   const me = mkAnon();      // 我自己的匿名钥（从没发过）
   const them = mkAnon();    // 别人的
-  const pkt = mkPacket(them);
+  const pkt = await mkPacket(them);
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), null);
   ok('别人发的正常瓶子 → 收下', r.ok === true, r.ok ? '' : r.reason);
   ok('收下时正文原样带回', r.ok && r.packet.text === '漂着的一句话', r.ok ? '' : '');
@@ -79,7 +89,7 @@ console.log('=== 漂流瓶广播 ===\n');
 /* ③ 自己发的回声要丢掉（MQTT 会把自己 publish 的推回来） */
 {
   const mine = mkAnon();
-  const pkt = mkPacket(mine);
+  const pkt = await mkPacket(mine);
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), mine.signPub);
   ok('自己发的瓶子 → 丢掉（不当成别人的）', r.ok === false && r.reason.includes('自己'), r.ok ? '竟然收下了' : r.reason);
 }
@@ -87,7 +97,7 @@ console.log('=== 漂流瓶广播 ===\n');
 /* ④ 篡改正文 → 签名对不上 */
 {
   const them = mkAnon();
-  const pkt = mkPacket(them);
+  const pkt = await mkPacket(them);
   pkt.text = '被改过的内容';
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), null);
   ok('正文被改过 → 签名对不上（拒收）', r.ok === false && r.reason.includes('签名'), r.ok ? '竟然收下了' : r.reason);
@@ -97,7 +107,7 @@ console.log('=== 漂流瓶广播 ===\n');
 {
   const real = mkAnon();
   const attacker = mkAnon();
-  const pkt = mkPacket(real);
+  const pkt = await mkPacket(real);
   // 攻击者把 anon_sign_pub 换成自己的，但签名还是真主儿签的
   pkt.anon_sign_pub = attacker.signPub;
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), null);
@@ -107,7 +117,7 @@ console.log('=== 漂流瓶广播 ===\n');
 /* ⑥ 过期瓶子 → 丢掉 */
 {
   const them = mkAnon();
-  const pkt = mkPacket(them, { expire_at: new Date(Date.now() - 86400_000).toISOString() });
+  const pkt = await mkPacket(them, { expire_at: new Date(Date.now() - 86400_000).toISOString() });
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), null);
   ok('过期瓶子 → 丢掉', r.ok === false && r.reason.includes('过期'), r.ok ? '竟然收下了' : r.reason);
 }
@@ -115,7 +125,7 @@ console.log('=== 漂流瓶广播 ===\n');
 /* ⑦ 没签名的 → 丢掉 */
 {
   const them = mkAnon();
-  const pkt = mkPacket(them);
+  const pkt = await mkPacket(them);
   delete pkt.signature;
   const r = bottle.verifyBottlePacket(JSON.stringify(pkt), null);
   ok('没有签名 → 丢掉', r.ok === false, r.ok ? '竟然收下了' : r.reason);
@@ -124,7 +134,7 @@ console.log('=== 漂流瓶广播 ===\n');
 /* ⑧ 空正文 / 不是 JSON → 丢掉（公共池上会有垃圾） */
 {
   const them = mkAnon();
-  const empty = mkPacket(them, { text: '   ' });
+  const empty = await mkPacket(them, { text: '   ' });
   const r1 = bottle.verifyBottlePacket(JSON.stringify(empty), null);
   const r2 = bottle.verifyBottlePacket('这不是 json', null);
   ok('空正文 → 丢掉', r1.ok === false, r1.ok ? '竟然收下了' : r1.reason);

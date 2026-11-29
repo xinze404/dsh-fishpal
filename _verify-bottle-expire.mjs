@@ -34,7 +34,7 @@ const DAY = 86400_000;
 const d = bottle.createDraft(home, { text: '一只会过期的瓶子', qqNick: '晚鱼' });
 ok('草稿建好了', d.ok === true);
 const sentAt = '2026-11-28T10:00:00.000Z';
-const built = bottle.buildBottlePacket(home, d.draft.id, sentAt);
+const built = await bottle.buildBottlePacket(home, d.draft.id, sentAt);
 ok('报文算出来了', built.ok === true);
 ok('报文里有 expire_at', typeof built.packet.expire_at === 'string', String(built.packet.expire_at));
 ok(
@@ -48,7 +48,7 @@ ok('昵称进了报文', built.packet.qq_nick === '晚鱼');
 ok('正式 fp 不在报文里（匿名才算匿名）', !JSON.stringify(built.packet).includes('fp_'));
 
 // ── 2. 时间算不出来 → null，不编 ────────────────────────────
-const bad = bottle.buildBottlePacket(home, d.draft.id, '不是时间');
+const bad = await bottle.buildBottlePacket(home, d.draft.id, '不是时间');
 ok('算不出时间时 expire_at 是 null', bad.packet.expire_at === null, String(bad.packet.expire_at));
 ok('算不出时间也不炸', bad.ok === true);
 

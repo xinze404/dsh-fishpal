@@ -122,7 +122,9 @@ ok('拒绝理由说「找不到」', /找不到/.test(r4.text || ''), String(r4.
 // ── ⑤ 静态钉住「先发后标记」的顺序（发送路径没法在这里点）──
 const src = fs.readFileSync(path.join(process.cwd(), 'lib', 'index.js'), 'utf8');
 ok('onBottle 有 replyApprove', src.includes("action === 'replyApprove'"));
-const sendIdx = src.indexOf("await tgt.peer.send({ type: 'bottle_reply'");
+// ★ 2026-11-29：回信早就从 peer.send 改成 transport.publish 公共池了（广播改造），
+//   这里原来还找 'peer.send({ type: 'bottle_reply'' —— 那是旧通道，永远找不到，一直假红。
+const sendIdx = src.indexOf('await transport.publish(P.BOTTLE_POOL_TOPIC');
 const markIdx = src.indexOf('bottle.markReplyApproved(dir, hit.bottleId)');
 ok('先 send 再 mark（发失败不会把通道锁死）', sendIdx > 0 && markIdx > sendIdx, `send=${sendIdx} mark=${markIdx}`);
 ok('回信有限流检查', src.includes('bottle.checkReplyQuota'));

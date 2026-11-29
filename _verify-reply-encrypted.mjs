@@ -36,7 +36,7 @@ try {
   ok('建草稿成功', d.ok === true, d.error || '');
   const draftId = d.draft?.id;
 
-  const built = bottle.buildBottlePacket(dirA, draftId, '2026-11-29T15:00:00.000Z');
+  const built = await bottle.buildBottlePacket(dirA, draftId, '2026-11-29T15:00:00.000Z');
   ok('算出瓶子报文', built.ok === true, built.error || '');
   const pkt = built.packet;
   const peerPub = pkt.anon_pub; // A 这只瓶子的交换公钥 —— 捡瓶人拿它加密回信
@@ -53,7 +53,7 @@ try {
   });
   ok('建回信草稿成功', rd.ok === true, rd.error || '');
 
-  const rb = bottle.buildReplyPacket(dirB, pkt.bottle_id, '2026-11-29T16:00:00.000Z');
+  const rb = await bottle.buildReplyPacket(dirB, pkt.bottle_id, '2026-11-29T16:00:00.000Z');
   ok('算出回信报文（加密版）', rb.ok === true, rb.error || '');
   const reply = rb.packet;
 
@@ -76,14 +76,14 @@ try {
   console.log('\n── 5. 别人解得开吗 ──');
   // A 再扔一只瓶子，用第二只的私钥去解第一只的回信
   const d2 = bottle.createDraft(dirA, { text: '第二只瓶子' });
-  bottle.buildBottlePacket(dirA, d2.draft.id, '2026-11-29T17:00:00.000Z');
+  await bottle.buildBottlePacket(dirA, d2.draft.id, '2026-11-29T17:00:00.000Z');
   const otherKeys = bottleKeyOf(dirA, d2.draft.id);
   ok('拿到第二只瓶子的钥匙', otherKeys !== null);
   const wrong = openReplyText(otherKeys, reply.anon_pub, reply.sealed, reply.bottle_id);
   ok('拿第二只瓶子的私钥 → 解不开', wrong === null);
 
   console.log('\n── 6. 每只瓶子一把钥匙（真的换了吗）──');
-  ok('两只瓶子的公钥不同', built.packet.anon_pub !== bottle.buildBottlePacket(dirA, d2.draft.id).packet?.anon_pub);
+  ok('两只瓶子的公钥不同', built.packet.anon_pub !== (await bottle.buildBottlePacket(dirA, d2.draft.id)).packet?.anon_pub);
 
   console.log('\n── 7. 没有对方公钥就不发（不能退化成明文）──');
   // B 建一条草稿，但故意不传 toAnonPub
@@ -92,7 +92,7 @@ try {
     text: '这条不该发出去',
   });
   ok('草稿能建（建草稿本身不管公钥）', rd2.ok === true);
-  const rb2 = bottle.buildReplyPacket(dirB, 'bottle_no_pub_test');
+  const rb2 = await bottle.buildReplyPacket(dirB, 'bottle_no_pub_test');
   ok('构建报文被拒（没有公钥不能发）', rb2.ok === false);
   ok('拒绝理由是缺公钥', String(rb2.error || '').includes('公钥'), rb2.error);
 } finally {

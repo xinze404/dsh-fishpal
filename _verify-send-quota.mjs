@@ -135,7 +135,7 @@ for (let i = 0; i < MAX; i++) bottle.recordSent(home4, { now: T0 + i * GAP * MIN
 const blocked = bottle.checkSendQuota(home4, { now: T0 + MAX * GAP * MIN });
 ok('额度用光时 check 给 false', blocked.ok === false);
 ok('此时草稿仍然是 draft（没被偷放行）', bottle.listDrafts(home4).length === 1);
-ok('approveDraft 本身不查配额（分层清楚）', bottle.approveDraft(home4, d.draft.id, new Date(T0).toISOString()).ok === true);
+ok('approveDraft 本身不查配额（分层清楚）', (await bottle.approveDraft(home4, d.draft.id, new Date(T0).toISOString())).ok === true);
 
 console.log('');
 console.log('合计：' + pass + ' 通过，' + fail + ' 失败');

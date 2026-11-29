@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 let pass = 0;
 let fail = 0;
@@ -33,9 +34,20 @@ const bottle = await import('./lib/bottle.js');
 const guard = await import('./lib/guard.js');
 
 const BID = 'bd_0123456789abcdef';
+// ★ 2026-11-29：回信从 ver 1 改成 ver 2（加密）之后，必须有对方的 X25519 公钥
+//   才发得出去。这个测试一直没传，所以从那天起一直是红的 —— 它不在 tests/run.mjs
+//   里，399/0 抓不到它。现在补一把真公钥。
+const PEER_X = crypto
+  .generateKeyPairSync('x25519')
+  .publicKey.export({ type: 'spki', format: 'der' })
+  .toString('base64');
 
 // ── 1. 建草稿 ───────────────────────────────────────────────
-const d1 = bottle.createReplyDraft(home, { bottleId: BID, text: '谢谢你的瓶子，海边确实风大。' });
+const d1 = bottle.createReplyDraft(home, {
+  bottleId: BID,
+  text: '谢谢你的瓶子，海边确实风大。',
+  toAnonPub: PEER_X,
+});
 ok('能写回信草稿', d1.ok === true);
 ok('草稿状态是 draft', bottle.replyOf(home, BID).status === 'draft');
 ok('草稿还没算「回过」', bottle.hasReplied(home, BID) === false);
@@ -48,12 +60,12 @@ ok(
 ok('正好 300 字可以', bottle.createReplyDraft(home, { bottleId: 'b3', text: '字'.repeat(300) }).ok === true);
 
 // 草稿可以改（还没放行）
-bottle.createReplyDraft(home, { bottleId: BID, text: '改过的正文' });
+bottle.createReplyDraft(home, { bottleId: BID, text: '改过的正文', toAnonPub: PEER_X });
 ok('草稿能改', bottle.replyOf(home, BID).text === '改过的正文');
 ok('改了还是一条草稿', bottle.listReplyDrafts(home).filter((r) => r.bottleId === BID).length === 1);
 
 // ── 2. 报文 ─────────────────────────────────────────────────
-const built = bottle.buildReplyPacket(home, BID, '2026-11-28T10:00:00.000Z');
+const built = await bottle.buildReplyPacket(home, BID, '2026-11-28T10:00:00.000Z');
 ok('报文算出来了', built.ok === true);
 const p = built.packet;
 ok('type 是 bottle_reply', p.type === 'bottle_reply');
@@ -61,11 +73,14 @@ ok('带 bottle_id', p.bottle_id === BID);
 ok('带 reply_to_bottle_id', p.reply_to_bottle_id === BID);
 ok('标了 is_temp_channel', p.is_temp_channel === true);
 ok('标了 has_replied', p.has_replied === true);
-ok('正文在报文里', p.text === '改过的正文');
+// ★ 2026-11-29：回信改成 ver 2（加密）之后，正文在 sealed 密文里，
+//   报文里**没有明文 text** —— 这条旧断言测的是 ver 1，一直红着没人发现。
+ok('正文是密文（ver 2 之后没有明文 text）',
+  p.text === undefined && typeof p.sealed === 'string' && p.sealed.length > 0);
 ok('带过期时间', typeof p.expire_at === 'string' && p.expire_at.endsWith('Z'));
 ok('没有正式 fp（临时通道不绑好友）', !JSON.stringify(p).includes('fp_'));
 ok('签名有了', typeof p.signature === 'string' && p.signature.length > 20);
-ok('没有草稿时算不出报文', bottle.buildReplyPacket(home, '不存在', '2026-11-28T10:00:00.000Z').ok === false);
+ok('没有草稿时算不出报文', (await bottle.buildReplyPacket(home, '不存在', '2026-11-28T10:00:00.000Z')).ok === false);
 
 // ── 3. 放行 → 通道关闭 ──────────────────────────────────────
 const marked = bottle.markReplyApproved(home, BID);
@@ -75,7 +90,7 @@ ok('标记后没有待放行草稿了', bottle.listReplyDrafts(home).every((r) =
 const again = bottle.createReplyDraft(home, { bottleId: BID, text: '再回一句' });
 ok('★ 同一只瓶子不能再回第二句', again.ok === false);
 ok('★ 拒绝理由说清通道已关', /通道已关闭|已经回过/.test(again.error || ''), again.error);
-ok('再放行也找不到草稿', bottle.buildReplyPacket(home, BID).ok === false);
+ok('再放行也找不到草稿', (await bottle.buildReplyPacket(home, BID)).ok === false);
 
 // ── 4. 丢弃草稿不算「回过」──────────────────────────────────
 const BID2 = 'bd_ffeeddccbbaa9988';
@@ -146,7 +161,7 @@ ok('★ 打回不改瓶子正文', rejD.draft.text === '鱼写的一只瓶子');
 ok('★ 瓶子打回也留意见', rejD.draft.note === '别提那件事，换个说法');
 ok('打回后不在待审列表', !bottle.listDrafts(home).some((x) => x.id === d2.draft.id));
 ok('打回的瓶子能列出来', bottle.listRejectedDrafts(home).some((x) => x.id === d2.draft.id));
-ok('打回的瓶子放不出去（没草稿可放）', bottle.approveDraft(home, d2.draft.id).ok === false);
+ok('打回的瓶子放不出去（没草稿可放）', (await bottle.approveDraft(home, d2.draft.id)).ok === false);
 
 console.log('');
 console.log('合计：' + pass + ' 通过，' + fail + ' 失败');
