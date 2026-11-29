@@ -1,0 +1,11 @@
+# fishpal bundle patch —— 把 fishpal 挂进宿主组合。
+#
+# name 必须是 Node 可解析的包名或绝对路径。
+#
+# ★ 必须写包名，不能写绝对路径（2026-11-27 踩过）：
+#   写死 C:\...\lib\index.js 的话，别人装到别的目录后 DSH 仍去那个路径找，
+#   找不到就整包不加载 —— 装成功了但工具一个都不出现。包名让 DSH 从
+#   profile 的 node_modules 里解析，装到哪都能用。
+- insert:
+    - id: fishpal
+      name: 'dsh-fishpal'

@@ -1,0 +1,175 @@
+/**
+ * npm test 的总入口。
+ *
+ * 规格 15.6 第一条就是「npm test 全绿」—— 之前九个自测文件散在根目录、
+ * package.json 里连 scripts 都没有，别人 clone 下来不知道该跑什么。
+ *
+ * 这里只做一件事：依次跑那九个文件，汇总通过/失败，有失败就退出码非 0。
+ * 每个文件自己管自己的 FISHPAL_HOME 隔离，这里不插手。
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+
+// ★ 跑之前先确认依赖装没装。
+//
+// 没装就直接跑的话，实测是这样：12 个套件里 11 个绿、_selftest-guard 红一条
+// （它 import 的 transport.js 要 mqtt），报错是英文的
+// "Cannot find package 'mqtt'"。第一次上手的人看到「344 通过 1 失败」，
+// 只会以为这个包本身是坏的，不会想到是自己漏了 npm install。
+//
+// 所以这里先探一下，用中文把该干的事说出来。
+try {
+  await import('mqtt');
+} catch {
+  console.log('还差一个依赖没装：mqtt（传输层要用）。');
+  console.log('');
+  console.log('先在当前目录装一下，装完再跑测试：');
+  console.log('');
+  console.log('  npm install');
+  console.log('  npm test');
+  console.log('');
+  console.log('（这一步不需要联网注册任何账号，只是从 npm 拉一个开源库。）');
+  process.exit(1);
+}
+
+/**
+ * 沙箱探测：这台机器能不能捕获子进程的输出。
+ *
+ * ★ 为什么要探（2026-11-28，别人在自己机器上跑出来的）：
+ *   Windows 的 DSH 沙箱（以及 Linux 的同类）会挡**命名管道**。而
+ *   `spawnSync(..., { stdio: ['ignore','pipe','pipe'] })` 拿输出靠的就是管道 ——
+ *   被挡之后表现为：退出码 null、stdout 和 stderr 都是 null、一个字都没有。
+ *   **看着像测试全崩了，其实是捕获方式不被允许。**
+ *
+ * ★ 所以先跑一个最小子进程试一次，能用管道就用管道（能拿到「N 通过 M 失败」），
+ *   不能用就退回 `stdio: 'inherit'`（输出直接打到终端，只能看退出码）。
+ *   两条路都算有效验收，只是第二批数字看不见。
+ */
+function probePipe() {
+  // 环境变量能强制走直通 —— 这样在没有沙箱的机器上也能验证那条降级路径。
+  if (process.env.FISHPAL_TEST_PLAIN === '1') return false;
+  try {
+    const r = spawnSync(process.execPath, ['-e', 'process.stdout.write("PIPE_OK")'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 15000,
+    });
+    return !r.error && typeof r.stdout === 'string' && r.stdout.includes('PIPE_OK');
+  } catch {
+    return false;
+  }
+}
+
+const canPipe = probePipe();
+if (!canPipe) {
+  console.log('');
+  console.log('⚠️  这台机器的沙箱不允许捕获子进程输出（命名管道被挡）。');
+  console.log('   退回直通模式：每套件直接跑，只按退出码判断，汇总数字会少。');
+  console.log('   想过一遍有数字的版本，就在允许管道的环境里跑，或者逐个跑。');
+  console.log('');
+}
+
+const SUITES = [
+  '_run-selftest.mjs',
+  '_run-selftest-v07.mjs',
+  '_selftest-budget.mjs',
+  '_selftest-guard.mjs',
+  '_selftest-localserver.mjs',
+  '_selftest-loop.mjs',
+  '_selftest-pair.mjs',
+  '_selftest-privacy.mjs',
+  '_selftest-client.mjs',
+  '_selftest-config-pack.mjs',
+];
+
+let totalPass = 0;
+let totalFail = 0;
+const failedSuites = [];
+
+for (const f of SUITES) {
+  const target = path.join(root, f);
+
+  // ★★ 别让父进程的 FISHPAL_* 漏进子进程（2026-11-29 实测抓到的真因）★★
+  //
+  // 本机用户级环境变量里有 `FISHPAL_DATA_DIR=D:\fishpal-data`（真实聊天数据目录）。
+  // spawnSync 不传 env 时子进程继承父进程 —— 于是十个套件全部读写**同一个**真实目录。
+  // 单独跑谁都没事（只有自己一人在写），一起跑就互相踩：实测症状是「红的位置每次
+  // 都不一样、总数还从 364 掉到 297」，一度被误判成代码不稳定。
+  //
+  // ⚠️ 正确做法是**删掉**，不是**覆盖**：每个套件自己会 mkdtemp 建隔离环境
+  //    （如 fishpal-loop-test-xxx）。先前我强行塞一个空 FISHPAL_HOME，反而把它们
+  //    自己的假设破坏了 —— 照样 297/1。删干净，它们各自管自己。
+  const childEnv = { ...process.env };
+  delete childEnv.FISHPAL_DATA_DIR;
+  delete childEnv.FISHPAL_HOME;
+  const cleanup = () => { /* 套件自己清的临时目录，这里不用管 */ };
+
+  if (!canPipe) {
+    // 直通模式：不捕获输出，只看退出码。子进程的打印会直接出现在屏幕上。
+    const r = spawnSync(process.execPath, [target], {
+      cwd: root,
+      env: childEnv,
+      stdio: ['ignore', 'inherit', 'inherit'],
+      timeout: 300000,
+    });
+    // ★ 只有「跑完且没报错」才算过。r.status 为 null ＝ 没跑起来（超时或被信号杀），
+    //   这时不能当成通过 —— 那正是这次要避免的误判。
+    const ok = !r.error && r.status === 0;
+    if (ok) {
+      totalPass += 1;
+      console.log(`  ${f.padEnd(30)} 退出码 0（直通模式，无数字）`);
+    } else {
+      totalFail += 1;
+      failedSuites.push(f);
+      const why = r.error ? String(r.error.message || r.error) : `退出码 ${r.status}`;
+      console.log(`  ${f.padEnd(30)} 失败：${why}`);
+    }
+    cleanup();
+    continue;
+  }
+
+  const r = spawnSync(process.execPath, [target], {
+    cwd: root,
+    env: childEnv,
+    encoding: 'utf8',
+    // 有些套件会往 stderr 打警告（那是设计如此），别让它显得像炸了
+    stdio: ['ignore', 'pipe', 'pipe'],
+    // ★ 这个分支以前**没有 timeout** —— 哪个套件卡住就一直等，跑批会像死了一样。
+    //   和直通模式对齐，别让「不稳定」里混进「卡死」这一种。
+    timeout: 300000,
+  });
+  cleanup();
+  const out = (r.stdout || '') + (r.stderr || '');
+  const m = out.match(/结果：(\d+) 通过，(\d+) 失败/);
+  if (m) {
+    totalPass += Number(m[1]);
+    totalFail += Number(m[2]);
+    if (Number(m[2]) > 0) failedSuites.push(f);
+    console.log(`  ${f.padEnd(30)} ${m[1]} 通过，${m[2]} 失败`);
+  } else {
+    totalFail += 1;
+    failedSuites.push(f);
+    console.log(`  ${f.padEnd(30)} 没吐结果（退出码 ${r.status}）`);
+    const tail = out.trim().split('\n').slice(-6).join('\n    ');
+    if (tail) console.log('    ' + tail);
+  }
+}
+
+console.log('');
+if (canPipe) {
+  console.log(`合计：${totalPass} 通过，${totalFail} 失败`);
+} else {
+  // 直通模式下手里只有「第几个套件过了」，没有每套的条数 ——
+  // 所以不能报成「合计 10 通过」，那会被读成「只测了 10 项」。
+  console.log(`合计：${totalPass} 个套件退出码全 0，${totalFail} 个失败（直通模式，无逐项数字）`);
+}
+if (failedSuites.length) {
+  console.log('没过的：' + failedSuites.join(', '));
+  process.exit(1);
+}

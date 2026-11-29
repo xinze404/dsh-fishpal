@@ -1,0 +1,33 @@
+# 依赖
+node_modules/
+
+# 运行时数据（绝不许进仓库：里面有密钥和聊天记录）
+.fishpal/
+*.fishpal
+
+# 本地日志与临时文件
+*.log
+_load.log
+*.tmp
+.npm-cache/
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 测试产物
+*.tgz
+coverage/
+
+# 打包产物（用 _pack2.mjs 生成，不进仓库）
+*.zip
+dist/
+
+# ★ 数据文件兜底：万一 FISHPAL_HOME 被指到仓库里，
+#   这几行能挡住身份和私钥被提交（.fishpal/ 那行只挡目录，挡不住散在根上的）
+identity.json
+config.json
+friends.json
+*.jsonl
