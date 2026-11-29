@@ -1,0 +1,66 @@
+name: 🐛 出了个问题
+description: 装了/用着不对，或者行为跟文档说的不一样
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先说一句：**报问题之前先跑 `fishpal_diag`**，它一次查 11 项，多数情况它会直接告诉你坏在哪。
+        如果它本身就跑不起来，那也是一条重要信息，写上。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 你期待什么，实际得到什么。能贴报错原文就贴原文，别转述。
+      placeholder: |
+        我点了「配对」，它一直转圈，日志里是 xxx
+    validations:
+      required: true
+
+  - type: textarea
+    id: diag
+    attributes:
+      label: fishpal_diag 的输出
+      description: 把 11 项的结果贴进来（可以删掉你不想公开的路径，但别改 ✅/❌）
+      render: text
+    validations:
+      required: false
+
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH 版本
+      description: 哪里看：界面左下角，或者命令行 `dsh --version`
+      placeholder: "0.2.x"
+    validations:
+      required: true
+
+  - type: input
+    id: fishpal-version
+    attributes:
+      label: fishpal 版本
+      description: Settings → Plugins 里能看到，或者 `fishpal_status` 返回
+      placeholder: "0.9.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 系统
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（如果有）
+      description: "`~/.fishpal/` 和 `D:\\fishpal-data` 里的 `fishpal.log`。**贴之前把身份码、好友指纹、消息正文删掉**"
+      render: text
+    validations:
+      required: false
