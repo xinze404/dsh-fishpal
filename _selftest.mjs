@@ -244,7 +244,7 @@ t('普通技术对话 → 放行', () => {
   if (r.action !== 'allow') throw new Error('误拦了: ' + r.action);
 });
 t('说「端口」「路径」不误伤', () => {
-  const r = scanOutbound('路径是 D:\\deep seek\\fishpal，端口 8084。');
+  const r = scanOutbound('路径是 D:\\fishpal，端口 8084。');
   if (r.action !== 'allow') throw new Error('误拦了');
 });
 

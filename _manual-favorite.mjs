@@ -27,7 +27,7 @@ const recv = [
   {
     id: 'q-ok',
     text: '海上有风，瓶子慢慢漂。我把它捞起来的时候，里面有一小片晒干的叶子。',
-    nick: '阿鲸',
+    nick: '小澜',
     locate: false,
     at: Date.now() - 3600_000,
     canReply: true,
@@ -86,7 +86,7 @@ const buildHtml = () =>
   renderUi({
     // ★ me 是**名字字符串**，不是对象（ui.js:2260 直接 ${esc(me)}）——
     //   这里我第一版传了对象，浏览器上就印出 [object Object]。是验机台的错，不是界面的错。
-    me: '汐',
+    me: '测试鱼',
     meFp: 'fp_manual_self',
     rev: 1,
     connected: false,

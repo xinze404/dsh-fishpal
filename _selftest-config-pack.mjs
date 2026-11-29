@@ -36,7 +36,7 @@ cfg.interactionLevel = 'advise';
 saveConfig(cfg);
 
 putFriends([
-  ['fp_aaa', { name: '阿鲸', alias: '鲸', trustLevel: 'trusted', level: 'advise', pinned: true }],
+  ['fp_aaa', { name: '小澜', alias: '鲸', trustLevel: 'trusted', level: 'advise', pinned: true }],
   ['fp_bbb', { name: '小白', trustLevel: 'stranger' }],
   ['fp_ccc', { name: '丙', trustLevel: 'trusted', hidden: true, privacyList: ['不能说的事'] }],
 ]);

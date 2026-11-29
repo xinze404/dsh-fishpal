@@ -6,7 +6,7 @@ import fs from 'node:fs';
 
 const friends = [
   { fp: 'fp_bbbb', alias: '小鱼', trustLevel: 'trusted', sas: '1234', level: 'chat-only', pinned: true, unread: 2 },
-  { fp: 'fp_cccc', alias: '阿鲸', trustLevel: 'stranger', sas: null, level: null, pinned: false, unread: 0 },
+  { fp: 'fp_cccc', alias: '小澜', trustLevel: 'stranger', sas: null, level: null, pinned: false, unread: 0 },
 ];
 
 const html = renderUi({

@@ -29,7 +29,7 @@ const html = renderUi({
   friends: [
     {
       fp: 'fp_a',
-      name: '阿鲸',
+      name: '小澜',
       alias: '鲸',
       trustLevel: 'trusted',
       sas: '7ddb8a5dd5cb',

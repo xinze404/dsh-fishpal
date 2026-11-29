@@ -40,7 +40,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fishpal-fav-'));
 
 // 造一条隔离队列里的瓶子（text 是收到的原始报文 JSON，不是明文）
 const quarantine = [
-  { id: 'q-ok', text: JSON.stringify({ text: '海上有风，瓶子慢慢漂。', qq_nick: '阿鲸' }) },
+  { id: 'q-ok', text: JSON.stringify({ text: '海上有风，瓶子慢慢漂。', qq_nick: '小澜' }) },
   { id: 'q-nonick', text: JSON.stringify({ text: '没有署名的瓶子。' }) },
   { id: 'q-broken', text: '{这不是 JSON' },
   { id: 'q-empty', text: JSON.stringify({ text: '   ' }) },
@@ -121,7 +121,7 @@ try {
   const items = (saved && saved.favorites) || [];
   ok('落盘里正好 1 条', items.length === 1, `items=${items.length}`);
   ok('存的是快照正文（不是 id 引用）', items[0] && items[0].text === '海上有风，瓶子慢慢漂。', JSON.stringify(items[0]));
-  ok('并存了署名', items[0] && items[0].nick === '阿鲸', JSON.stringify(items[0]));
+  ok('并存了署名', items[0] && items[0].nick === '小澜', JSON.stringify(items[0]));
   ok('存了 fromBottleId', items[0] && items[0].fromBottleId === 'q-ok', JSON.stringify(items[0]));
 
   // ② 再存一只无名瓶
@@ -174,7 +174,7 @@ try {
   // ⑨ resolveBottleBody 的边界
   const r1 = bottle.resolveBottleBody(quarantine, 'q-ok');
   ok('resolveBottleBody 取到正文', r1.ok === true && r1.text === '海上有风，瓶子慢慢漂。', JSON.stringify(r1));
-  ok('resolveBottleBody 取到署名', r1.ok === true && r1.nick === '阿鲸', JSON.stringify(r1));
+  ok('resolveBottleBody 取到署名', r1.ok === true && r1.nick === '小澜', JSON.stringify(r1));
   const r2 = bottle.resolveBottleBody(quarantine, 'q-broken');
   ok('坏报文 → ok:false', r2.ok === false, JSON.stringify(r2));
   const r3 = bottle.resolveBottleBody(quarantine, 'q-empty');

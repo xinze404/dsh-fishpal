@@ -28,7 +28,7 @@ function makeView(over = {}) {
     connected: false,
     friends: [
       {
-        fp: 'fp_a', name: '阿鲸', trustLevel: 'trusted', online: true, unread: 3,
+        fp: 'fp_a', name: '小澜', trustLevel: 'trusted', online: true, unread: 3,
         pinned: true, muted: false, hidden: false, blocked: false, alias: '鲸',
         sas: '7ddb8a5dd5cb', lastAt: now,
         messages: [
@@ -58,7 +58,7 @@ function makeView(over = {}) {
     broker: { connected: false, kind: 'timeout', detail: 'connect timed out', at: now },
     outbox: [{ id: 'm2', attempts: 3, nextInMs: 12000, maxAttempts: 5, type: 'question' }],
     unroutable: [{ from: 'fp_y', reason: 'thread 已归档', at: now }],
-    pairing: { pending: true, step: '等短码核对', peer: '阿鲸', sas: 'abc123' },
+    pairing: { pending: true, step: '等短码核对', peer: '小澜', sas: 'abc123' },
     ...over,
   };
 }

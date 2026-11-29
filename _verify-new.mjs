@@ -15,7 +15,7 @@ const html = renderUi({
   connected: false,
   friends: [
     {
-      fp: 'fp_a', name: '阿鲸', trustLevel: 'trusted', online: true, unread: 2,
+      fp: 'fp_a', name: '小澜', trustLevel: 'trusted', online: true, unread: 2,
       pinned: false, muted: false, hidden: false, blocked: true, alias: '鲸', sas: 'abc',
       lastAt: now,
       messages: [
@@ -40,7 +40,7 @@ const html = renderUi({
   broker: { connected: false, kind: 'server', detail: 'ECONNREFUSED', at: now },
   outbox: [{ id: 'm2', attempts: 2, nextInMs: 30000, maxAttempts: 5, type: 'question' }],
   unroutable: [{ from: 'fp_x', reason: 'thread 已归档', at: now }],
-  pairing: { pending: true, step: '等短码核对', peer: '阿鲸', sas: 'abc123' },
+  pairing: { pending: true, step: '等短码核对', peer: '小澜', sas: 'abc123' },
 });
 
 const checks = [];
