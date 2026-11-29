@@ -62,6 +62,8 @@ dsh plugin --profile web add dsh-fishpal
 
 它会从 npm 拉 `dsh-fishpal`，自动把 `mqtt` 依赖一起装好，来源可追溯（就是 [npm 上的这个包](https://www.npmjs.com/package/dsh-fishpal)）。
 
+**不想敲命令**：打开 DSH 的 `Settings → Plugins`，在安装框里粘 `dsh-fishpal` 回车，装的是同一个包，效果一样。
+
 装完**重启 DSH**。
 
 ### 离线装（没有 npm，或者网络不通）
@@ -561,4 +563,68 @@ $ fishpal_review action=list
 - 公共 broker 上谁都能订阅任何 topic。守住你的是 AES-256-GCM + Ed25519——
   key 不对解不开，改一个字节解不开，签名对不上不收（都有自测覆盖）。
 - 身份文件删了 = 全部作废，要重新配对。
+
+---
+
+## 兼容性
+
+- 需要 **DSH `>=0.2.1-rc.2 <0.3.0`**（写在 `package.json` 的 `engines.dsh` 里）。
+  **不满足会在装的时候就被拦下**，不会出现"装上了但静默不激活"。
+- Node **>=20**。
+- 桌面版和命令行走的是同一套 profile 机制：`dsh plugin add <包名>` 和 Settings → Plugins 面板装的是同一个东西，
+  区别只是前者敲命令、后者点一下。
+- 外部依赖只有两个：**公共 MQTT broker**（通信必需）和 **可选的群目录**（QQ 群，不填也能用）。
+
+## 更新
+
+**怎么知道有没有新版**：跑一次 `fishpal_diag`，里面有一项「版本」。它会去查 npm 上的最新版
+（3 秒超时，查不到就写「没查到」而不是「已是最新」——离线时不会骗你说自己是最新的）。
+有新版本会标 ⚠️ 并给出升级命令。
+
+**怎么升**：还是那一条命令，版本号不用写，它会装最新的。
+
+```powershell
+# 先关掉 DSH（插件是加载在进程里的，不关不生效）
+dsh plugin --profile web add dsh-fishpal
+```
+
+装完开回来，再跑一次 `fishpal_diag` 确认版本那一项变绿。
+
+**升级会不会弄丢密钥和聊天记录**：不会。它们不在插件目录里（见下一节），
+升级只换代码。**但**——如果你之前手动改过插件目录里的文件（比如打补丁），升级会把它覆盖掉。
+
+**想退回旧版**：
+
+```powershell
+dsh plugin --profile web add dsh-fishpal@0.9.0
+```
+
+退之前先看一眼 `fishpal_diag` 的输出，因为降级后数据格式是新的、代码是旧的，
+遇到迁移过格式的版本（目前没有）可能需要先备份 `~/.fishpal`。
+
+## 卸载与清数据
+
+**卸插件本身不会删你的密钥和聊天记录**——它们不在插件目录里。
+
+```powershell
+# 卸插件
+dsh plugin --profile web remove dsh-fishpal
+```
+
+要连数据一起清（**不可逆，密钥删了就得重新配对**）：
+
+```powershell
+# 身份 / 好友 / 隔离区
+Remove-Item "$HOME\.fishpal" -Recurse -Force
+
+# 信箱 / 房间 / 日志（改过 FISHPAL_DATA_DIR 的，换成你自己的路径）
+Remove-Item "D:\fishpal-data" -Recurse -Force
+```
+
+> 这两处是分开的，别只删一个：`~/.fishpal` 放密钥和好友名单，`D:\fishpal-data` 放消息和日志。
+> 只删后者，密钥还在，重新装上还是同一条鱼；只删前者，历史还在但你已经不是原来的身份了。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
 
