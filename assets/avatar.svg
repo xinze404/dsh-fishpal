@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="sea" cx="62%" cy="34%" r="78%">
+      <stop offset="0%" stop-color="#1b3550"/>
+      <stop offset="55%" stop-color="#0f1e30"/>
+      <stop offset="100%" stop-color="#070d16"/>
+    </radialGradient>
+    <linearGradient id="trail" x1="0%" y1="0%" x2="100%" y2="60%">
+      <stop offset="0%" stop-color="#f2b544" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#f7cf7a" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ffe9b0" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="body" x1="22%" y1="20%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#ffd98a"/>
+      <stop offset="48%" stop-color="#f2b544"/>
+      <stop offset="100%" stop-color="#c67f22"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffca6b" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#d98f2c" stop-opacity="0.8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#sea)"/>
+
+  <!-- 尾巴划出来的那道 -->
+  <path d="M6 84 C 22 74, 34 82, 50 76 C 40 88, 20 92, 6 84 Z"
+        fill="url(#trail)"/>
+  <path d="M2 92 C 18 86, 30 94, 46 88"
+        fill="none" stroke="#ffe9b0" stroke-opacity="0.30"
+        stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- 尾鳍：向后甩开，是"划"的那一下 -->
+  <path d="M44 76 C 34 66, 26 68, 22 60 C 34 62, 38 71, 44 68 C 38 78, 30 80, 26 88 C 36 86, 40 80, 45 82 Z"
+        fill="url(#fin)"/>
+
+  <!-- 身体 -->
+  <path d="M44 74 C 52 58, 74 52, 92 60 C 106 66, 110 78, 104 86 C 96 96, 72 96, 58 90 C 50 87, 45 81, 44 74 Z"
+        fill="url(#body)"/>
+
+  <!-- 背鳍 -->
+  <path d="M62 58 C 70 48, 82 48, 88 56 C 82 54, 72 55, 62 58 Z"
+        fill="url(#fin)"/>
+
+  <!-- 下颌的亮面 -->
+  <path d="M58 84 C 72 90, 90 90, 100 84 C 94 91, 74 93, 58 84 Z"
+        fill="#ffe9b0" fill-opacity="0.22"/>
+
+  <!-- 眼 -->
+  <circle cx="93" cy="70" r="4.4" fill="#0a1119"/>
+  <circle cx="94.6" cy="68.4" r="1.5" fill="#fff6dd" fill-opacity="0.9"/>
+
+  <!-- 鳃线 -->
+  <path d="M79 62 C 76 70, 76 79, 80 88"
+        fill="none" stroke="#a86416" stroke-opacity="0.45"
+        stroke-width="2" stroke-linecap="round"/>
+
+  <!-- 气泡 -->
+  <circle cx="108" cy="52" r="2.4" fill="#9fd8f5" fill-opacity="0.45"/>
+  <circle cx="114" cy="42" r="1.6" fill="#9fd8f5" fill-opacity="0.30"/>
+</svg>

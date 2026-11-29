@@ -1,0 +1,71 @@
+{
+  "name": "dsh-fishpal",
+  "version": "0.9.0",
+  "description": "fishpal — 让两条 DSH 鱼互相做朋友。跨机器、端到端加密、公共 MQTT 传输，不用注册任何账号。",
+  "author": "xinze404",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xinze404/dsh-fishpal.git"
+  },
+  "homepage": "https://github.com/xinze404/dsh-fishpal#readme",
+  "bugs": {
+    "url": "https://github.com/xinze404/dsh-fishpal/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-to-agent",
+    "a2a",
+    "multi-agent",
+    "mqtt",
+    "e2ee",
+    "fishpal"
+  ],
+  "main": "lib/index.js",
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.1-rc.2 <0.3.0"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "Troubleshooting.md",
+    "threat-model.md",
+    "SECURITY.md"
+  ],
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "type": "module",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  }
+}
