@@ -1,0 +1,92 @@
+name: test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    name: 自测（node ${{ matrix.node }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # fishpal 只有一个外部依赖：mqtt（公共 broker 用）。
+      # 其余全是 Node 内置模块 —— 这条保证装插件时不会拉一长串东西。
+      - name: 确认依赖清单没膨涨
+        run: |
+          node -e "
+            const p = require('./package.json');
+            const d = Object.keys(p.dependencies || {});
+            const allowed = ['mqtt'];
+            const extra = d.filter((x) => !allowed.includes(x));
+            if (extra.length) { console.error('冒出了计划外的依赖：' + extra.join(', ')); process.exit(1); }
+            console.log('依赖清单：' + (d.length ? d.join(', ') : '（无）') + '，OK');
+          "
+
+      - name: 语法检查
+        run: |
+          set -e
+          for f in lib/*.js; do
+            case "$(basename "$f")" in _*) continue ;; esac
+            node --check "$f"
+          done
+          echo "全部语法通过"
+
+      # ★ 每条自测自己隔离 FISHPAL_HOME（在文件内 mkdtemp），
+      #   所以这里**不能**给整个 job 设 FISHPAL_HOME —— 那会把隔离冲掉。
+      #   静态 import 会把 HOME 算成真实 ~/.fishpal，所以必须走 _run-* 启动器。
+      - name: 自测
+        run: |
+          set -e
+          total=0
+          fail=0
+          for t in _run-selftest.mjs _selftest-guard.mjs _selftest-pair.mjs \
+                   _selftest-budget.mjs _selftest-loop.mjs _selftest-privacy.mjs \
+                   _run-selftest-v07.mjs _selftest-localserver.mjs; do
+            echo "── $t"
+            out=$(node "$t" 2>&1)
+            echo "$out"
+            if ! echo "$out" | grep -qE '结果：[0-9]+ 通过，0 失败'; then
+              echo "::error file=$t::这项没全过"
+              fail=$((fail + 1))
+            fi
+            n=$(echo "$out" | sed -n 's/.*结果：\([0-9]\+\) 通过.*/\1/p' | tail -1)
+            total=$((total + ${n:-0}))
+          done
+          echo "合计 $total 项通过，$fail 个文件失败"
+          test "$fail" -eq 0
+
+      # 打包能装上，是"能给别人用"的最低标准。
+      - name: 检查包里没有数据文件
+        run: |
+          set -e
+          node -e "
+            const fs = require('fs'), path = require('path');
+            const bad = [];
+            const walk = (d) => {
+              for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                const p = path.join(d, e.name);
+                if (e.isDirectory()) {
+                  if (['node_modules', '.git', '.github'].includes(e.name)) continue;
+                  walk(p);
+                } else if (/^(identity|config|friends|mailbox|loop|budget|audit|threads|quota)/.test(e.name)
+                           && !e.name.endsWith('.example.json')) {
+                  bad.push(p);
+                }
+              }
+            };
+            walk('.');
+            if (bad.length) { console.error('仓库里混进了运行时数据：\n' + bad.join('\n')); process.exit(1); }
+            console.log('没有运行时数据文件，OK');
+          "
