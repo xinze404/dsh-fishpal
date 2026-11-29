@@ -11,6 +11,13 @@ import path from 'node:path';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'fishpal-v07-'));
 process.env.FISHPAL_HOME = dir;
+// ★ 2026-11-29：必须**删掉**这两个，不是覆盖 ——
+//   只设 FISHPAL_HOME 时，mailbox / room / 日志这些走 dataDir() 的东西
+//   仍然会继承用户级的 `FISHPAL_DATA_DIR=D:\fishpal-data`，跟同一轮里别的套件
+//   共用一个真实数据目录，互相踩。症状就是「单独跑全绿、一起跑偶尔红一条」。
+//   塞空目录也不行：每个套件自己会 mkdtemp，替它决定路径反而破坏它的假设。
+delete process.env.FISHPAL_DATA_DIR;
+delete process.env.FISHPAL_ROOM;
 console.log(`隔离目录：${dir}`);
 
 try {
