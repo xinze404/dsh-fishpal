@@ -31,3 +31,15 @@ identity.json
 config.json
 friends.json
 *.jsonl
+
+# 内部文档，不公开
+交接-*.md
+发布前*.md
+package-lock.json
+
+
+# 调试截图（不进仓库）
+_shot-*.png
+
+# 一次性脚本
+_set-desc.mjs

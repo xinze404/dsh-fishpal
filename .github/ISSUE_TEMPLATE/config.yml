@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 先看文档
+    url: https://github.com/xinze404/dsh-fishpal#readme
+    about: 装法、配对流程、各功能开关、Roadmap 都在 README 里；「这一版没有做的」那节能挡掉一半重复提问。
+  - name: 🔒 安全边界
+    url: https://github.com/xinze404/dsh-fishpal/blob/main/threat-model.md
+    about: 这套东西挡得住什么、挡不住什么，写在这份文件里。报安全问题时请先读完它。
+  - name: 🐟 自己先诊断
+    url: https://github.com/xinze404/dsh-fishpal#想验证装好了没
+    about: 装了没生效、发不出去、对面没反应——先跑 fishpal_diag，11 项里通常有一项直接指出问题。

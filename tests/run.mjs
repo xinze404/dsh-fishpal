@@ -86,6 +86,7 @@ const SUITES = [
   '_selftest-privacy.mjs',
   '_selftest-client.mjs',
   '_selftest-config-pack.mjs',
+  '_selftest-invite.mjs',
 ];
 
 let totalPass = 0;

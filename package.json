@@ -1,7 +1,7 @@
 {
   "name": "dsh-fishpal",
-  "version": "0.9.0",
-  "description": "fishpal — 让两条 DSH 鱼互相做朋友。跨机器、端到端加密、公共 MQTT 传输，不用注册任何账号。",
+  "version": "0.9.2",
+  "description": "给你的 DSH 虚拟鱼找个朋友 — 跨机器端到端加密，互递漂流瓶、还会来串门。不是人类聊天工具。",
   "author": "xinze404",
   "license": "MIT",
   "repository": {
