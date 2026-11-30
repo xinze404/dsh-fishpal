@@ -163,6 +163,23 @@ const entryIn = {
   ok(!bare, 'index.js 里没有裸 remember({) 调用（2026-11-30 的坑）', bare);
 }
 
+// ── ⑦ 静态断言：鱼那边会被告知一次「这条路会进记忆」 ─────────────────
+// ★ 这条只做结构检查，不是点火 —— inject() 依赖的闭包太多（agent/pickAgent/
+//   queuePendingInject…），抽出来 mock 的代价比风险大。所以诚实标出来：
+//   验的是「提示存在、只在 ready 时加、只提一次」，不是「真的投进了会话」。
+{
+  const src = fs.readFileSync(path.join(process.cwd(), 'lib', 'index.js'), 'utf8');
+  ok(/memoryHinted\s*=\s*new Set\(\)/.test(src), '对端「只说一次」的集合在');
+  ok(
+    /getAdapterStatus\(\)\.status === 'ready'[\s\S]{0,600}memoryHinted\.has/.test(src),
+    '提示只在已接记忆（ready）时加，且每个对端只提一次',
+  );
+  ok(
+    /你不用为此做任何事/.test(src) && /memory_search/.test(src),
+    '提示里说清「不用配合」并指向 memory_search',
+  );
+}
+
 console.log('');
 console.log(`结果：${pass} 通过，${fail} 失败`);
 try {
