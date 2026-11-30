@@ -89,6 +89,7 @@ const SUITES = [
   '_selftest-invite.mjs',
   '_selftest-memory-adapter.mjs',
   '_verify-room-reuse.mjs',
+  '_verify-bottle-wake.mjs',
 ];
 
 let totalPass = 0;
