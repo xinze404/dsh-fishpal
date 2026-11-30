@@ -29,6 +29,10 @@ console.log('=== ① apply() 真跑一次（假 ctx）===');
 const tmp = path.join(os.tmpdir(), 'boot-' + Date.now());
 fs.mkdirSync(tmp, { recursive: true });
 process.env.FISHPAL_HOME = tmp.replace(/\\/g, '/');
+// ★ 2026-11-30：apply() 现在会注册记忆适配器（默认接本地记忆桥）。
+//   不隔离 DSH_HOME 的话，每次开机自检都会往**真实**记忆库写一条 A2A 样本 ——
+//   自检污染主人的记忆，比不检更糟。指到临时目录，跑完自然清掉。
+process.env.DSH_HOME = path.join(tmp, 'dsh-home');
 
 let applyOk = false;
 let toolCount = 0;

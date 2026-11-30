@@ -70,6 +70,15 @@ const adapterLine = (off.match(/<span>记忆适配器<\/span><span class="([^"]*
 ok('没接用的是灰（gdim）不是红', adapterLine[0] === 'gdim', JSON.stringify(adapterLine));
 ok('没接不出现「故障/错误」这类字眼', !/记忆适配器<\/span><span[^>]*>故障/.test(off));
 
+// ── 3.5 接了之后要看得见「接的是谁」（2026-11-30 加）─────────
+const withLabel = renderUi({
+  ...base,
+  panel: { adapter: { connected: true, label: '本地记忆桥（dsh-core-memory 归档）', remember: 3, failed: 0 } },
+});
+ok('已接时显示接入方（本地记忆桥）', withLabel.includes('本地记忆桥'));
+ok('label 的括号说明不进面板（防挤）', !withLabel.includes('dsh-core-memory 归档）'));
+ok('接入方和条数都在同一行', /已接[^<]*本地记忆桥[^<]*写 3 条/.test(withLabel));
+
 // ── 4. 观测关掉显示「关」───────────────────────────────────
 ok('观测关着显示「关」', /<span>自适配观测<\/span><span[^>]*>关<\/span>/.test(off));
 

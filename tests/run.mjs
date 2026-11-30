@@ -87,6 +87,7 @@ const SUITES = [
   '_selftest-client.mjs',
   '_selftest-config-pack.mjs',
   '_selftest-invite.mjs',
+  '_selftest-memory-adapter.mjs',
 ];
 
 let totalPass = 0;
@@ -109,6 +110,10 @@ for (const f of SUITES) {
   const childEnv = { ...process.env };
   delete childEnv.FISHPAL_DATA_DIR;
   delete childEnv.FISHPAL_HOME;
+  // ★ 2026-11-30：记忆适配默认会写 DSH_HOME/memory —— 测试绝不能污染真实记忆库。
+  //   这里显式关掉；需要验记忆桥的套件（_selftest-memory-adapter）自己开、
+  //   并自己把 DSH_HOME 指到临时目录。
+  childEnv.FISHPAL_MEMORY_ADAPTER = 'off';
   const cleanup = () => { /* 套件自己清的临时目录，这里不用管 */ };
 
   if (!canPipe) {

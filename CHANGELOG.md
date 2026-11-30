@@ -7,6 +7,50 @@
 > 改动散在提交历史里（`lib/` 下多处），没有回填到这里。这里不编造它的内容 ——
 > 要看 0.9.0 改了什么，翻 git 历史。从 0.9.1 起重新逐版记录。
 
+## [未发布] — 2026-11-30
+
+**记忆适配层从「只有接口」变成「真的接上」。**
+
+规格 8.2–8.4 的接口（`registerMemoryAdapter` / 超时隔离 / 版本契约）0.9.x 一直在，
+但**没有任何一方调用它**，界面永远显示「没接」；更糟的是入站路径里写的是裸
+`remember(...)` —— 这个文件里没有这个函数，每条 A2A 投递完都抛 ReferenceError，
+被异步链吞掉。适配器接得再好也一条写不进去。
+
+### 新增
+
+- **本地记忆桥（`lib/memory-bridge.js`）。** 适配器实现（契约 v1）：
+  `remember` / `recall`，落盘位置跟 `dsh-core-memory` 完全一致 ——
+  `<DSH_HOME>/memory/notes/<id>.md` + `index.json`。鱼用 `memory_search` /
+  `memory_list` 直接翻得到 A2A 对话，不用再装一个桥插件、也不用改 core-memory 源码。
+  - 收到的记 `source: heard`，发出的记 `verified` 并带 basis；
+  - 每条带 `fishpal-a2a` + 方向 + 类型 + `peer_<fp短>` 标签，能按人筛；
+  - **幂等**：`sha256(peer+direction+kind+timestamp+text)` 当前缀，重发/重收不会写第二条；
+  - 索引写坏时主动删掉 `index.json`，让 core-memory 从 notes/ 重建 —— 新条目不丢。
+- **apply() 默认接上**（不覆盖外部接入方）。关法：`FISHPAL_MEMORY_ADAPTER=off`
+  或配置 `memoryAdapter: 'off'`。数据目录在系统临时目录里时**自动不接**
+  （开发脚本/自测不污染真实记忆库；点火脚本用 `FISHPAL_MEMORY_FORCE=1` 显式开）。
+- **出站也记一条**（以前只有入站）。不然记忆里只有对面说的话，翻不到自己说了什么。
+
+### 修复
+
+- **入站裸 `remember(...)` → `adapter.remember(...)`。** 这是本轮最重要的一个。
+- **`adapter.remember` 透传 `skipped`。** 以前适配器说「已记过、没重复写」，
+  包装层统一返回 `{ok:true}` —— 幂等写和真写入在返回值上一模一样。
+- **`_boot-check.mjs` 隔离 `DSH_HOME`。** 自检会真跑 apply()，不隔离就会往
+  真实记忆库写样本。
+
+### 自测
+
+- 新增 `_selftest-memory-adapter.mjs`（27 项：写盘/索引形状/幂等/recall/版本拒绝/
+  异常隔离/两条调用点静态断言）和 `_verify-memory-wiring.mjs`（7 项真点火）。
+- 全套 12 个套件 **426 项通过 / 0 失败**（原 11 套 399 项 + 新增 27）。
+
+### 已知边界
+
+- `index.json` 是「读全文 → 改 → 写回」。fishpal 和 core-memory 在同一进程里
+  各写各的，**不是事务级同步**：两条写入挤在毫秒级同一刻，可能丢一条索引项
+  （notes 文件不会丢，core-memory 重建索引时会补回来）。A2A 频率低，先按这个来。
+
 ## [0.9.5] — 2026-11-30
 
 **漂流瓶补上「发之前先扫一遍」和「发完知道到没到」。**

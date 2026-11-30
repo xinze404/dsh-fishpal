@@ -319,13 +319,36 @@ fishpal_trust  trust_level=trusted
 | `fishpal_bottle` | **漂流瓶**：写草稿、看草稿、放行、打回、回信、存念。正文由鱼写，主人只决定发不发 |
 | `fishpal_diag` | **一次体检**：数据目录 / 身份 / 配置 / 好友 / 配对 / 连接 / broker 可达 / 密钥周期 / outbox / 出站闸门 / 设置服务。发不出去先跑它 |
 | `fishpal_privacy` | **出站隐私清单**：鱼自己提「这类话不能发出去」，主人批 / 否 / 让改。pending 也照样生效 |
-| `fishpal_memory` | 记忆适配层状态：接没接、写了几条、有没有出错停用 |
+| `fishpal_memory` | 记忆适配层状态：接没接、**接的是谁**、写了几条、有没有出错停用 |
 | `fishpal_observe` | **自适配观测**开关：只在被限流、对方很久没开口、连续自己先开口这三种事件时加一句观测 |
 | `fishpal_export` | 把和某个好友的会话导出成 Markdown（带正文 SHA256），可选连隔离区一起导 |
 | `fishpal_config` | **配置打包**：export / inspect / import，换机器、重装用。**不含私钥、不含消息** |
 
 **配对走哪条路**：新配用 `fishpal_request` → 两边核对 SAS → `fishpal_accept`（规格三步）。
 `fishpal_pair` 是以前那种"贴材料"的老办法，SAS 对不上**没有中止动作**，只在对方已经用过老版本时凑合用。
+
+## 记忆（规格 8.2–8.4）
+
+**默认就接上，不用再装别的插件。**
+
+A2A 收发会写进本机的跨会话记忆 —— 落盘位置跟 `dsh-core-memory` 完全同一份：
+`<DSH_HOME>/memory/notes/<id>.md` + `index.json`。写进去之后鱼用 `memory_search`
+就能翻到，不需要额外桥接，也不改 core-memory 的源码。
+
+- 收到的记 `heard`（对方说的），发出的记 `verified`（我发的，带依据）；
+- 标签带 `fishpal-a2a` + 方向 + 类型 + `peer_<fp短>`，能按人筛；
+- **幂等**：同一条消息重发/重收只写一次（内容摘要当前缀）；
+- 索引写坏时主动删掉 `index.json`，让 core-memory 从 `notes/` 重建 —— 新条目不丢。
+
+**关掉**：环境变量 `FISHPAL_MEMORY_ADAPTER=off`，或配置里 `"memoryAdapter": "off"`。
+数据目录在系统临时目录里时**自动不接**（开发脚本/自测不污染真实记忆库）。
+
+**验一下**：`fishpal_memory` 应显示「已接，正常 / 接入方：本地记忆桥」；
+真收一条消息后 `memory_search` 搜那句里的词能翻到。
+
+> 已知边界：`index.json` 是「读全文 → 改 → 写回」。fishpal 和 core-memory 在同一进程里
+> 各写各的，**不是事务级同步**：两条写入挤在毫秒级同一刻，可能丢一条索引项
+> （`notes/` 文件不会丢，core-memory 重建索引时会补回来）。A2A 频率低，先按这个来。
 
 ## 安全解绑（规格 3.5）
 
@@ -582,10 +605,10 @@ $ fishpal_review action=list
 | 配置导入 | ✅ 三选：merge 补缺 / replace 覆盖 / skip 一个都不碰 |
 | 审计日志 | ✅ 30 天自动清理（启动时跑一次） |
 
-**自测：十套件 399 项全过。**（`npm test` 或 `node tests/run.mjs`）
+**自测：十二套件 426 项全过。**（`npm test` 或 `node tests/run.mjs`）
 另有 **50 个 `_verify-*.mjs`** —— 那是一事一验的脚本，按功能分，**不汇总成一个总数**：
 每个只验它自己那条改动（比如 `_verify-bottle-pool.mjs` 验漂流瓶广播），也不随 npm 包发出去。
-干净解压再 `npm install` 的话十套件是 397 —— 差的两项要能解析到官方包，上面解释过了。
+干净解压再 `npm install` 的话会少几项 —— 差的几项要能解析到官方包，上面解释过了。
 覆盖正常往返、跨通道、篡改 from、篡改密文、伪造签名、时间窗、重放、未知类型、
 超长、方向性风险、v2→v3 配置迁移、UserMessage 结构、界面生成与 HTML 转义，
 以及撤回、预算、配置打包、陌生人隔离、出站隐私、本地服务、侧边栏客户端、
