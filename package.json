@@ -1,6 +1,6 @@
 {
   "name": "dsh-fishpal",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "description": "给你的 DSH 虚拟鱼找个朋友 — 跨机器端到端加密，互递漂流瓶、还会来串门。不是人类聊天工具。",
   "author": "xinze404",
   "license": "MIT",
@@ -45,6 +45,7 @@
     "_selftest-memory-adapter.mjs",
     "_selftest-pair.mjs",
     "_selftest-privacy.mjs",
+    "_verify-room-reuse.mjs",
     "assets",
     "icon.svg",
     "cordis.patch.yml",
