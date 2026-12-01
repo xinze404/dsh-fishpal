@@ -122,6 +122,7 @@ const SUITES = [
   //   「写进 tests/ 目录」不等于「被 npm test 跑到」，这两件事不一样。
   //   以后新增测试，记得同时加到这里。
   'tests/bottle-loop-storm.mjs',
+  'tests/delivery-map.mjs',
 ];
 
 let totalPass = 0;

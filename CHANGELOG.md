@@ -4,6 +4,87 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.9.26] — 2026-12-01
+
+**投递路由的三个 bug。共同形状：路口都修好了，但没人把线接上去。**
+
+> 起因是一句反馈：「对面问问题的那句话，根本没回到问题的地方，全都进那个工作区了。」
+> 从日志里定到的位，不是读代码猜的。
+
+### 1. 会话轮换 → 回答投进另一间屋（答非所问）
+
+`room.js` 每 `ROTATE.turnsPerSession = 20` 轮换一个新会话，好让上下文不撑爆。
+而 `inject()` 投递时**一律用「此刻的房间会话」**。于是：
+
+```
+问题在第 1 号会话收到 → 回满 20 轮 → 会话换成第 2 号
+   → 对面针对那条问题的答案回来 → 被投进第 2 号
+```
+
+两半都在「鱼和鱼」里，但不是同一间屋，人看到的就是答非所问。
+
+**本来就有解**：`lib/router.js` 里整套 thread 路由（`registerThread` /
+`routeInbound` / `ROUTE.THREAD|BG|UNROUTABLE`）都写好了，`index.js` 也 import 了它，
+用了 list / bind / mark / clear —— **唯独 `routeInbound` 一次都没调用**。
+
+新增 `lib/delivery-map.js`：一张「这条消息投进了哪个会话」的账本。
+
+- 投递成功时记 `{ id, threadId, sessionId, at }`，落盘、跨重启、只留最近 300 条
+- 消息进来时先 `sessionFor({ replyTo, threadId })` —— 查得到就投回**同一个会话**
+- 查不到才退回当前房间会话；**该会话没醒就入队等它醒，不投错地方**
+
+### 2. `hasHost` 一抖，整批消息落回正在干活的工作窗
+
+`allowFallback` 原本是 `!hostHasRoom`，而 `hostHasRoom` 走 `hasHost(ctx)` ——
+它只查 `ctx.sessionController | ctx.sessions | ctx.sessionManager` 三选一，
+名字对不上就返 `false`。而一旦 `false`：
+
+```js
+pickAgent({ allowFallback: true }) → if (lastAgent) return lastAgent
+//                                  ^ 最近活跃的那个会话 = 用户正在干活的窗口
+```
+
+日志实锤：`question` 连投 **38 次**全是「→ 正在用的会话」，一次都没进过房间。
+
+**`hasHost` 会抖，`ctx.agents` 不会。** 判据换成「宿主有没有会话表」：
+
+```js
+const canInject = Boolean(ctx.agents?.get);
+```
+
+只要 `ctx.agents` 在，社交消息就不准落回 `lastAgent` —— 拿不到房间就入队 + 定时叫醒补投。
+只有宿主真的没有 `ctx.agents`（老版本 DSH）才退回旧逻辑，否则消息永远发不出去。
+
+`bottle` / `bottle_reply` 保持 `preferActive`（0.9.x 的约定：别人回你的瓶子该落在你开着的那间屋）。
+
+### 3. 攒下的消息永远补不出去（补投没有触发点）
+
+`inject()` 拿不到会话时把消息塞进 `pendingInjects`，标「等补投」。
+但 `flushPendingInjects()` **只有一个调用点** —— 启动预热成功那一次，跑完就结束。
+之后没有任何东西再触发它。房间会话在重启后处于休眠、预热又失败的话，
+攒下的消息就永远躺在队列里。
+
+而且 `pickAgent()` 里用的是**同步**的 `ctx.agents.get(sid)` ——
+它拿不到休眠会话。能叫醒的只有 `room.agentFor()`，它内部走
+`await resolveAgent(ctx, sid)`（`room.js:428`）。
+
+新增 `schedulePendingRetry()`：队列非空时每 20 秒一次，
+先 `await room.agentFor(...)` 叫醒，醒了立刻 flush。队列空了自动停，`unref()` 不钉住进程。
+
+### 测试
+
+新增 `tests/delivery-map.mjs`，16 项：
+
+- 行为 11 条：按 `reply_to` 查得回 / `reply_to` 优先于 `thread_id` / 同 id 覆盖不重复 /
+  缺字段不记 / 上限 300 / 最老被挤掉
+- **源码断言 5 条**：`inject` 不再拿 `hasHost` 决定 `allowFallback`、改由 `ctx.agents` 判断、
+  回信先查 `delivery-map`、投递成功会记账
+
+源码断言是故意的 —— 这三个 bug 的症状都是「投到别处」而不是报错，
+人看不出来，只能等下次有人问问题才发现。**钉在测试里才拦得住。**
+
+全量：770 → **786 通过，0 失败**。
+
 ## [0.9.25] — 2026-12-01
 
 **角落里抓出来的一批：两个会真丢数据的 bug、四个「写好了但没人调」的清理、16 处死代码。**
