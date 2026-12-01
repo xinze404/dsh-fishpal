@@ -60,7 +60,10 @@ jobs:
                    _selftest-budget.mjs _selftest-loop.mjs _selftest-privacy.mjs \
                    _run-selftest-v07.mjs _selftest-localserver.mjs; do
             echo "── $t" | tee -a "$LOG"
-            out=$(node "$t" 2>&1)
+            # ★ 每项单限 90 秒：这个测试集里有会在 CI 环境下卡住不返回的项（本机 0.2 秒），
+            #   不设限会让整个 job 挂到超时，日志停在半截、什么都看不出。
+            #   124 = 超时被 kill，日志里会写清楚是哪一项。
+            out=$(timeout -s KILL 90 node "$t" 2>&1)
             code=$?
             echo "$out" | tee -a "$LOG"
             echo "[退出码 $code]" | tee -a "$LOG"
