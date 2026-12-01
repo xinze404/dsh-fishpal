@@ -56,7 +56,7 @@ jobs:
           : > "$LOG"
           total=0
           fail=0
-          for t in _run-selftest.mjs _selftest-guard.mjs _selftest-pair.mjs \
+          for t in _run-selftest.mjs _selftest-pair.mjs \
                    _selftest-budget.mjs _selftest-loop.mjs _selftest-privacy.mjs \
                    _run-selftest-v07.mjs _selftest-localserver.mjs; do
             echo "── $t" | tee -a "$LOG"
@@ -128,3 +128,65 @@ jobs:
             if (bad.length) { console.error('仓库里混进了运行时数据：\n' + bad.join('\n')); process.exit(1); }
             console.log('没有运行时数据文件，OK');
           "
+
+  # ★ guard 单独一个 job：它在 CI 上会挂住（本机 0.21 秒就跑完），而 shell 的
+  #   `timeout -s KILL` 杀不掉它。job 级超时是平台强制的，比 shell 命令可靠。
+  #   拆开还有个好处：它挂了不拖累上面那 7 个，页面上直接看得出红的是哪个 job。
+  #   guard 会 import lib/index.js（连带 mqtt），所以这个 job 必须先装依赖 ——
+  #   主 job 不用装是因为那 7 个测试不碰传输层。
+  guard:
+    name: guard 自测（node ${{ matrix.node }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: 装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: guard 自测
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/guard.txt"
+          : > "$LOG"
+          # 输出直接落盘：挂住的进程占着管道时，命令替换会等不到 EOF。
+          node _selftest-guard.mjs >> "$LOG" 2>&1
+          code=$?
+          cat "$LOG"
+          echo "[退出码 $code]"
+          if ! grep -qE '结果：[0-9]+ 通过，0 失败' "$LOG"; then
+            echo "::error file=_selftest-guard.mjs::这项没全过（退出码 $code）"
+            exit 1
+          fi
+
+      - name: 把 guard 输出写回仓库
+        if: always()
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/guard.txt"
+          [ -f "$LOG" ] || echo "(没产生输出)" > "$LOG"
+          F="ci-log-guard-node${{ matrix.node }}.txt"
+          {
+            echo "# guard 自测输出"
+            echo ""
+            echo "- run: ${{ github.run_id }}"
+            echo "- node: ${{ matrix.node }}"
+            echo "- sha: ${{ github.sha }}"
+            echo ""
+            echo '```'
+            tail -c 30000 "$LOG"
+            echo '```'
+          } > "$F"
+          git config user.name "ci-log"
+          git config user.email "ci-log@users.noreply.github.com"
+          git add "$F"
+          git commit -m "ci: guard 输出 node${{ matrix.node }} [skip ci]" || echo "没变化"
+          git push origin "HEAD:ci-log-guard-node${{ matrix.node }}" --force
