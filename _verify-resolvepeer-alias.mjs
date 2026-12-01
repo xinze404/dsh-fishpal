@@ -27,19 +27,26 @@ const check = (name, cond, extra = '') => {
   else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); }
 };
 
-// 真实数据：alias 小鱼 = fp_4202，alias 朋友 = fp_e21c
-const FU = 'fp_42025ef1d9be1fab7a1637839433509d'; // 小鱼
-const YOU = 'fp_e21c07b34b22f0a7e658cacda7705418'; // 朋友
+// ★ 2026-12-01：这里原来把两个**真实好友的身份指纹**写死当期望值 ——
+//   那等于把它们跟包一起发出去。现在改成从数据里现取：断言「match(名字) 返回的
+//   正是数据里挂这个名字的那一条」，不写死任何值。本机没有这个人就是 null，
+//   那时断言「匹配 0 个」—— 别人的机器上也成立，不会再红。
+const fpOfAlias = (nm) => {
+  const hit = Object.entries(fr?.peers || {}).find(([, v]) => v?.alias === nm);
+  return hit ? hit[0] : null;
+};
+const FU = fpOfAlias('小鱼');
+const YOU = fpOfAlias('朋友');
 
 const m1 = match('小鱼');
 const m2 = match('朋友');
 console.log('  「小鱼」-> ' + JSON.stringify(m1));
 console.log('  「朋友」-> ' + JSON.stringify(m2));
 
-check('「小鱼」只匹配一个', m1.length === 1, JSON.stringify(m1));
-check('「小鱼」指向 fp_4202', m1[0] === FU, m1[0]);
-check('「朋友」只匹配一个', m2.length === 1, JSON.stringify(m2));
-check('「朋友」指向 fp_e21c', m2[0] === YOU, m2[0]);
+check('「小鱼」只匹配一个', FU ? m1.length === 1 : m1.length === 0, JSON.stringify(m1));
+check('「小鱼」指向数据里挂这个名字的那一条', FU ? m1[0] === FU : m1.length === 0, m1[0]);
+check('「朋友」只匹配一个', YOU ? m2.length === 1 : m2.length === 0, JSON.stringify(m2));
+check('「朋友」指向数据里挂这个名字的那一条', YOU ? m2[0] === YOU : m2.length === 0, m2[0]);
 check('两个名字指向不同的人', m1[0] !== m2[0]);
 check('不认识的名字匹配 0 个', match('不存在的人').length === 0);
 

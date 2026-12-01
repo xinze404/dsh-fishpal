@@ -90,6 +90,19 @@ const SUITES = [
   '_selftest-memory-adapter.mjs',
   '_verify-room-reuse.mjs',
   '_verify-bottle-wake.mjs',
+  '_verify-favorite-fix.mjs',
+  '_verify-bottle-route.mjs',
+  '_verify-bottle-ui-data.mjs',
+  '_verify-global-panel.mjs',
+  '_verify-presence.mjs',
+  // 2026-12-01 漂流瓶收藏馆（一条 = 瓶子 + 回信，可收藏 / 删一条 / 全删保留收藏）
+  '_verify-history-ui.mjs',
+  '_verify-history-api.mjs',
+  // 2026-12-01 重启前检查抓到的 5 个边界问题（坏文件留档 / 正文截断 / 收藏塞满不骗 ok / 超 200 条要说 / at=0）
+  '_verify-history-safety.mjs',
+  // 2026-12-01 两个展览馆的语义钉子：我丢的瓶子被回信**不许**覆盖（曾经真覆盖过）、
+  // 收的/丢的不许串、清一个馆不许带走另一个
+  '_verify-history-two-halls.mjs',
 ];
 
 let totalPass = 0;

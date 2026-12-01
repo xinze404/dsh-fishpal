@@ -71,7 +71,8 @@ try {
   //   那种假红比没有检查更危险 —— 人会以为「新版本装不上」）。
   //   2026-11-28：22 → 23（多了 fishpal_bottle 起草入口）。
   //   2026-11-29：23 → 24（多了 fishpal_privacy 出站隐私清单）。
-  const EXPECT_TOOLS = 24;
+  //   2026-11-30：24 → 25（多了 fishpal_daily_note：鱼自己给当天社交写一句话）。
+  const EXPECT_TOOLS = 25;
   applyOk = names.length === EXPECT_TOOLS && names.includes('fishpal_config') && names.includes('fishpal_diag');
   console.log('    name=' + mod.name + '  inject=' + JSON.stringify(mod.inject));
 
@@ -184,6 +185,74 @@ try {
 } catch (e) {
   // 端口没开是正常的（用户还没重启），不算失败
   console.log('  · 端口 17321 没开（' + (e?.code ?? e?.message ?? '') + '）—— 还没重启时这是正常的');
+}
+
+// ── ③b 新代码自己渲染一次 ──────────────────────────────────────────────────
+// ★ 2026-12-01 补的：上一条验的是**正在跑的那份**（旧码），它绿不能证明
+//   磁盘上这份新码也能渲染。重启前真正要看的是这一个。
+console.log('\n=== ③b 磁盘上的新代码渲染（重启后跑的就是它）===');
+try {
+  const { renderUi } = await import('./lib/ui.js');
+  const sample = {
+    total: 1, replied: 1, favorited: 1,
+    items: [{ id: 'probe-1', bottleId: 'probe-1', text: '探针瓶子', nick: '', reply: { text: '探针回信', at: 1, status: 'approved' }, favorited: true, firstAt: 1, lastAt: 1, count: 1 }],
+  };
+  const probeHtml = renderUi({
+    me: { nickname: 'probe' }, meFp: 'fp_probe',
+    bottles: { history: sample, recv: [], replies: [], drafts: [], recent: [] },
+    rev: 'probe', connected: true, friends: [], recallable: [], selected: '', quarantine: [],
+    budget: null, loop: null, panel: {}, outboxCount: 0,
+    generatedAt: new Date().toISOString(), globalLevel: 'chat-only',
+  });
+  line(typeof probeHtml === 'string' && probeHtml.length > 1000, '新代码渲染出页面', probeHtml.length + ' 字节');
+  // ★ 2026-12-01 岸：「就是有两个展览馆，一个是收的瓶子，一个是丢的瓶子。」
+  //   所以这里查**两个 id 都在**；少一个就是「功能没做」。
+  line(probeHtml.includes('id="bottleHistoryIn"'), '「收到的瓶子」馆在页面里');
+  line(probeHtml.includes('id="bottleHistoryOut"'), '「丢出去的瓶子」馆在页面里');
+  line(probeHtml.includes('探针回信'), '回的信用它的内容渲染出来了');
+  const fresh = /<script>([\s\S]*?)<\/script>/.exec(probeHtml);
+  if (fresh) {
+    try {
+      new vm.Script(fresh[1], { filename: 'fresh.js' });
+      line(true, '新代码输出的 script 能解析');
+    } catch (e) {
+      line(false, '新代码输出的 script 能解析', e.message);
+    }
+  } else {
+    line(false, '新代码 HTML 里有 script');
+  }
+} catch (e) {
+  line(false, '新代码能渲染', e?.message ?? String(e));
+}
+
+// ── ③c 3080 上是不是已经有一个 DSH ───────────────────────────────────────
+// ★ 2026-12-01 那场事故的引爆点就在这一条上：DSH 被起了两次，
+//   第二个实例去抢 3080 → `startup failed: 2 required plugins did not activate`，
+//   然后 fishpal 反复重启了 5 次、会话被回滚，岸花了四十分钟才救回来。
+//   出事之前**没有任何一处问过「是不是已经有一个在跑」**。现在问了。
+console.log('\n=== ③c 3080 上是不是已经有一个 DSH ===');
+{
+  let alive = false;
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 1500);
+    // ★ 判据是「有人应答」，不是状态码：DSH 的 / 可能回 302/401，那也算活着。
+    //   fetch 只有在**连不上**时才抛 —— 所以不抛就是有实例。
+    await fetch('http://127.0.0.1:3080/', { signal: ctrl.signal });
+    clearTimeout(to);
+    alive = true;
+  } catch (e) {
+    // abort / ECONNREFUSED 都算没人
+    alive = false;
+  }
+  if (alive) {
+    console.log('  ✓ 3080 上已经有一个 DSH 在跑');
+    console.log('    ★★ 如果你正准备再起一个 —— 别。两个实例会互相抢 3080 / 17321；');
+    console.log('       2026-12-01 就是这么崩的（第二个 startup failed，插件全掉）。');
+    console.log('       要重启就先关掉现在这个，**等它完全退干净**（3080 不再应答）再起。');
+  } else {
+    console.log('  · 3080 上没有人 —— 可以起');
+  }
 }
 
 // ── ④ 桌面包 ──────────────────────────────────────────────────────────────
