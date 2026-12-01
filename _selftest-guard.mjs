@@ -23,7 +23,9 @@ process.env.FISHPAL_TEST = '1';
 //   缺什么要一眼看得出来，别让人对着 node 的模块解析堆栈猜。
 let mod;
 try {
+  console.error('[import] lib/index.js 开始');
   mod = await import('./lib/index.js');
+  console.error('[import] lib/index.js 完成');
 } catch (err) {
   if (String(err?.code || '') === 'ERR_MODULE_NOT_FOUND' && /mqtt/.test(String(err?.message || ''))) {
     console.error('还差一个依赖没装：mqtt（传输层要用）。\n');
@@ -35,7 +37,9 @@ try {
   }
   throw err;
 }
+console.error('[import] lib/guard.js 开始');
 const guard = await import('./lib/guard.js');
+console.error('[import] lib/guard.js 完成');
 
 let pass = 0;
 let fail = 0;
@@ -77,7 +81,10 @@ const ctx = {
   },
 };
 
-const step = (n) => console.log('[step] ' + n);
+// ★ 进度点走 stderr：Node 的 console.log 在重定向到文件时是异步缓冲的，
+//   进程被 SIGKILL 杀掉时缓冲区会整个丢失（CI 上就是这样一条都没留下）。
+//   stderr 在文件/管道下是同步写的，杀之前写出去的一定在。
+const step = (n) => console.error('[step] ' + n);
 
 try {
   step('apply 前');
