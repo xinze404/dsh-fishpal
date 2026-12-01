@@ -103,6 +103,8 @@ const SUITES = [
   // 2026-12-01 两个展览馆的语义钉子：我丢的瓶子被回信**不许**覆盖（曾经真覆盖过）、
   // 收的/丢的不许串、清一个馆不许带走另一个
   '_verify-history-two-halls.mjs',
+  // 2026-12-01 屏蔽词设置页 API：追加 / 清空 / 令牌 / 空内容 / 超长 / 返回体不含词
+  '_verify-wordfilter-api.mjs',
 ];
 
 let totalPass = 0;
