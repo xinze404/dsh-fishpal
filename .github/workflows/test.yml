@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   selftest:
     name: 自测（node ${{ matrix.node }}）
@@ -49,14 +52,16 @@ jobs:
       - name: 自测
         run: |
           set -e
+          LOG="$RUNNER_TEMP/ci-output.txt"
+          : > "$LOG"
           total=0
           fail=0
           for t in _run-selftest.mjs _selftest-guard.mjs _selftest-pair.mjs \
                    _selftest-budget.mjs _selftest-loop.mjs _selftest-privacy.mjs \
                    _run-selftest-v07.mjs _selftest-localserver.mjs; do
-            echo "── $t"
+            echo "── $t" | tee -a "$LOG"
             out=$(node "$t" 2>&1)
-            echo "$out"
+            echo "$out" | tee -a "$LOG"
             if ! echo "$out" | grep -qE '结果：[0-9]+ 通过，0 失败'; then
               echo "::error file=$t::这项没全过"
               fail=$((fail + 1))
@@ -66,6 +71,34 @@ jobs:
           done
           echo "合计 $total 项通过，$fail 个文件失败"
           test "$fail" -eq 0
+
+      # ★ 给「拿不到 job 日志」的情况兜底：把自测原始输出提交到一个独立分支，
+      #   之后任何人都能用公开 API 读到（/contents/ci-log-node22.txt），不需要 token。
+      #   独立分支 + [skip ci] 防止触发循环。
+      - name: 把自测输出写回仓库
+        if: always()
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/ci-output.txt"
+          [ -f "$LOG" ] || echo "(没产生输出)" > "$LOG"
+          F="ci-log-node${{ matrix.node }}.txt"
+          {
+            echo "# CI 自测输出"
+            echo ""
+            echo "- run: ${{ github.run_id }}"
+            echo "- node: ${{ matrix.node }}"
+            echo "- sha: ${{ github.sha }}"
+            echo ""
+            echo '```'
+            tail -c 30000 "$LOG"
+            echo '```'
+          } > "$F"
+          git config user.name "ci-log"
+          git config user.email "ci-log@users.noreply.github.com"
+          git add "$F"
+          git commit -m "ci: 自测输出 node${{ matrix.node }} [skip ci]" || echo "没变化"
+          git push origin "HEAD:ci-log-node${{ matrix.node }}" --force
+
 
       # 打包能装上，是"能给别人用"的最低标准。
       - name: 检查包里没有数据文件
