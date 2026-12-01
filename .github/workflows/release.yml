@@ -1,0 +1,101 @@
+name: release
+
+# 由 GitHub 自己建 Release：不需要本地 token。
+# 什么时候跑：push 到 main（默认分支）之后，或者手动点。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 建 Release（版本取自 package.json）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 读版本号
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "版本 = $V"
+
+      - name: 这个 tag 在仓库里存在吗
+        id: tag
+        run: |
+          if git rev-parse "refs/tags/${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=yes" >> "$GITHUB_OUTPUT"
+            echo "tag ${{ steps.v.outputs.tag }} 存在"
+          else
+            echo "exists=no" >> "$GITHUB_OUTPUT"
+            echo "::warning::tag ${{ steps.v.outputs.tag }} 还没推上来，跳过"
+          fi
+
+      - name: 这个 tag 已经发过 release 了吗
+        id: rel
+        if: steps.tag.outputs.exists == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+            echo "released=yes" >> "$GITHUB_OUTPUT"
+            echo "已经发过了，不重复发"
+          else
+            echo "released=no" >> "$GITHUB_OUTPUT"
+            echo "还没有，准备发"
+          fi
+
+      - name: 从 CHANGELOG 抽这个版本的正文
+        id: body
+        if: steps.rel.outputs.released == 'no'
+        run: |
+          node -e '
+            const fs = require("fs");
+            const v = process.env.VERSION;
+            let body = "见 CHANGELOG。";
+            try {
+              const cl = fs.readFileSync("CHANGELOG.md", "utf8");
+              const i = cl.indexOf("## [" + v + "]");
+              if (i >= 0) {
+                const rest = cl.slice(i);
+                const j = rest.indexOf("\n## [", 4);
+                body = (j > 0 ? rest.slice(0, j) : rest)
+                  .replace(/^## \[[^\]]+\][^\n]*\n+/, "")
+                  .trim();
+              }
+            } catch (e) {
+              console.log("读 CHANGELOG 失败：" + e.message);
+            }
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/body.md", body + "\n");
+            console.log("正文 " + body.length + " 字");
+          '
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+
+      - name: 打包（挂到 release 上做兜底）
+        if: steps.rel.outputs.released == 'no'
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          ls -la "$RUNNER_TEMP"/*.tgz
+
+      - name: 建 Release 并挂上 tgz
+        if: steps.rel.outputs.released == 'no'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.v.outputs.tag }}" \
+            --title "${{ steps.v.outputs.tag }} — 漂流瓶两个展览馆（收的/丢的）" \
+            --notes-file "$RUNNER_TEMP/body.md"
+          gh release upload "${{ steps.v.outputs.tag }}" "$RUNNER_TEMP"/*.tgz --clobber
+          echo "完成：$(gh release view "${{ steps.v.outputs.tag }}" --json url -q .url)"
