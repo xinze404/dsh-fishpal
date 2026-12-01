@@ -26,6 +26,11 @@
 (Invoke-WebRequest -Uri 'http://127.0.0.1:17321/ui' -UseBasicParsing -TimeoutSec 5).StatusCode
 ```
 
+**端口是固定的 17321，不会自动换。** 如果 17321 被别的程序占了，这个服务就起不来
+（日志里会有一行「effect 体抛错」），界面会退回复制命令那套 —— 不会「自动找下一个端口」。
+`FISHPAL_PORT` 只给测试用：侧边栏那个静态按钮写死 17321，改了就连不上。
+先查是谁占着：`Get-NetTCPConnection -LocalPort 17321 -State Listen`。
+
 - 返回 `200`：服务是好的，是 iframe 那一层的问题（看下一条）
 - 报错/超时：服务没起来，重启 DSH
 
