@@ -109,6 +109,11 @@ const SUITES = [
   '_verify-wordfilter-api.mjs',
   // 2026-12-01 多好友分辨：投递包裹带备注名（引号必须转义）+ 全局设置那道门真的能开
   '_verify-peer-name.mjs',
+  // e2e: bottle round-trip (offline, no network). Two independent identities:
+  // A drafts+approves -> B verifies (sig/PoW/time-window/tamper) -> B replies -> A has the key.
+  // Fills the gap "unit tests cover parts, nobody tested the whole delivery chain".
+  // The live step (subscribe pool + real publish) is tests/e2e-pool-live.mjs, manual only.
+  'tests/e2e-bottle.mjs', 'tests/e2e-bottle-loop.mjs',
 ];
 
 let totalPass = 0;
