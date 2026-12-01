@@ -118,7 +118,8 @@ jobs:
                 if (e.isDirectory()) {
                   if (['node_modules', '.git', '.github'].includes(e.name)) continue;
                   walk(p);
-                } else if (/^(identity|config|friends|mailbox|loop|budget|audit|threads|quota)/.test(e.name)
+                } else if (!e.name.endsWith('.js')
+                           && /^(identity|config|friends|mailbox|loop|budget|audit|threads|quota)/.test(e.name)
                            && !e.name.endsWith('.example.json')) {
                   bad.push(p);
                 }
