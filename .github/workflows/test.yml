@@ -60,18 +60,18 @@ jobs:
                    _selftest-budget.mjs _selftest-loop.mjs _selftest-privacy.mjs \
                    _run-selftest-v07.mjs _selftest-localserver.mjs; do
             echo "── $t" | tee -a "$LOG"
-            # ★ 每项单限 90 秒：这个测试集里有会在 CI 环境下卡住不返回的项（本机 0.2 秒），
-            #   不设限会让整个 job 挂到超时，日志停在半截、什么都看不出。
-            #   124 = 超时被 kill，日志里会写清楚是哪一项。
-            out=$(timeout -s KILL 90 node "$t" 2>&1)
+            # ★ 不用 out=$(...)：这项测试会挂住，而挂住的进程只要还占着 stdout 管道，
+            #   命令替换就等不到 EOF（timeout 杀掉 node 也没用）。直接落盘绕开管道。
+            SEG="$RUNNER_TEMP/seg.txt"
+            timeout -s KILL 90 node "$t" > "$SEG" 2>&1
             code=$?
-            echo "$out" | tee -a "$LOG"
+            cat "$SEG" | tee -a "$LOG"
             echo "[退出码 $code]" | tee -a "$LOG"
-            if [ "$code" -ne 0 ] || ! echo "$out" | grep -qE '结果：[0-9]+ 通过，0 失败'; then
+            if [ "$code" -ne 0 ] || ! grep -qE '结果：[0-9]+ 通过，0 失败' "$SEG"; then
               echo "::error file=$t::这项没全过（退出码 $code）"
               fail=$((fail + 1))
             fi
-            n=$(echo "$out" | sed -n 's/.*结果：\([0-9]\+\) 通过.*/\1/p' | tail -1)
+            n=$(sed -n 's/.*结果：\([0-9]\+\) 通过.*/\1/p' "$SEG" | tail -1)
             total=$((total + ${n:-0}))
           done
           echo "合计 $total 项通过，$fail 个文件失败"
