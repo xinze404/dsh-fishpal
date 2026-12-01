@@ -51,7 +51,7 @@ jobs:
       #   静态 import 会把 HOME 算成真实 ~/.fishpal，所以必须走 _run-* 启动器。
       - name: 自测
         run: |
-          set -e
+          # 不用 set -e：一项挂了要继续跑完并记录输出（否则日志会在第一个失败处断掉）
           LOG="$RUNNER_TEMP/ci-output.txt"
           : > "$LOG"
           total=0
@@ -61,9 +61,11 @@ jobs:
                    _run-selftest-v07.mjs _selftest-localserver.mjs; do
             echo "── $t" | tee -a "$LOG"
             out=$(node "$t" 2>&1)
+            code=$?
             echo "$out" | tee -a "$LOG"
-            if ! echo "$out" | grep -qE '结果：[0-9]+ 通过，0 失败'; then
-              echo "::error file=$t::这项没全过"
+            echo "[退出码 $code]" | tee -a "$LOG"
+            if [ "$code" -ne 0 ] || ! echo "$out" | grep -qE '结果：[0-9]+ 通过，0 失败'; then
+              echo "::error file=$t::这项没全过（退出码 $code）"
               fail=$((fail + 1))
             fi
             n=$(echo "$out" | sed -n 's/.*结果：\([0-9]\+\) 通过.*/\1/p' | tail -1)
