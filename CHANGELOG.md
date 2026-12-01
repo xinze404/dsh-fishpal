@@ -4,6 +4,150 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.9.28] — 2026-12-01
+
+**自己发出去的漂流瓶，被循环广播绕回来当成了别人的瓶子收下。这一版把它按住。**
+
+> 用户报的原话：「我发现丢出去，然后循环之后，那个循环的瓶子变成回信又回来了。」
+
+### 为什么之前那两道闸都没用
+
+`index.js` 里本来有一处检查，注释写得明明白白：
+
+```js
+if (pkt.type === 'bottle' && mine?.exchange?.public &&
+    String(pkt.anon_pub || '') === String(mine.exchange.public)) {
+  log('漂流瓶没要：这是我自己发出去的那只，绕回来了');
+  return;
+}
+```
+
+`bottle.js` 的 `verifyBottlePacket` 里还有第二道：`rawBody.anon_sign_pub === mySignPub`。
+
+**两道都在，但两边比的都是错的身份。**
+
+插件里并存着**两套匿名身份**：
+
+| 文件 | 谁在用 | 形态 |
+|---|---|---|
+| `bottle-key.json`（单数） | `bottle.js` 的 `loadAnonIdentity` | 一个固定的长期身份 `bp_83896193…` |
+| `bottle-keys.json`（复数） | `bottle-crypto.js` 真正发瓶子 | **每瓶一把一次性钥匙 `bd_*`**，键就是 draft id |
+
+`loadAnonIdentity` 读的是单数那套。可真正发瓶子用的是复数那套 —— 于是闸拿着旧公钥去比新瓶子的公钥，**永远对不上，等于从来没装**。
+
+### 日志里的实证
+
+```
+13:26:38  漂流瓶循环已排定：共 6 次
+13:26:38  漂流瓶已扔进公共池（同一只发了 6 遍）
+13:26:38  bottle-keys.json 写入 bd_182eddc0…（这只瓶子的临时钥匙）
+13:26:39  捡到一只漂流瓶   ← 1 秒后，自己那只绕回来了
+```
+
+而「绕回来了」那句拦截日志，**从头到尾一条都没有**。
+
+### 改法：不看身份，看我发过哪些瓶子
+
+`bottle-sent.json` 里记着每只瓶子的 draft id，报文里的 `bottle_id` 就是它
+（`bottle.js` 打包时 `bottle_id: String(d.id)`）。这个判据不依赖身份文件，也不受「每瓶一把新钥匙」影响：
+
+```js
+const mySentDrafts = new Set(bottle.loadSent(dir).map((s) => String(s?.draft ?? '')).filter(Boolean));
+if (pkt.type === 'bottle' && mySentDrafts.has(String(pkt.bottle_id ?? ''))) {
+  log('漂流瓶没要：这是我自己发出去的那只，绕回来了');
+  return;
+}
+```
+
+**只拦 `type === 'bottle'`** —— `bottle_reply` 的 `bottle_id` 指向「被我回的那只」，那是**别人回的**，绝不能拦。
+
+### 验证
+
+拿本机真实数据（`bottle-sent.json` + `bottle-history.json` / `bottles.json`）跑了一遍判断：
+
+- 我发过的 3 只：`bd_78f90198…`、`bd_4fa7495f…`、`bd_182eddc0…` → **闸全拦**
+- 别人发来的 4 只 → **闸全放**，没有误伤
+
+测试 `delivery-map.mjs` 加 3 条源码断言钉住它（不许退回公钥比较、清单必须来自 `loadSent`、必须带 `type === 'bottle'` 条件）。全量 **798 通过，0 失败**。
+
+## [0.9.27]（未发布，改动并入 0.9.28） — 2026-12-01
+
+**会话 ID 路由：每条消息带上「我是哪扇窗发的」，回答按原路回来。**
+
+> 起因还是那句反馈的下一句：「问问题的那个会话，只能看到问的问题，然后回来的回答。」
+> 0.9.26 修的是「同一个地方内部投错屋」，这一版修的是**跨窗口根本回不去**。
+
+### 为什么 0.9.26 没解决
+
+`delivery-map` 只记**入站**：消息进来投进哪个会话，就记哪个会话。
+可问题是我们自己**发出去**的，走 `fishpal_send`，**不经过 `inject()`** —— 一笔记账都没有。
+于是对面答回来时，`sessionFor({replyTo})` 查不到，只能落回房间，提问的那扇窗永远收不到回音。
+
+**根因不是逻辑写错，是记账只记了一半。**
+
+### 1. 会话 id 由插件自己拿，不再靠模型手填
+
+**这是这版最关键的一处，我一开始写错了。**
+
+DSH 的工具执行函数签名是 `async execute(args, exec)` —— 第二个参数 `exec` 里装着调用者：
+`exec.agent` 就是当前 Agent，而它的 `id` 就是 SessionId
+（`@deepseek-ai/dsh-agent` 的类型定义原文：`readonly id: SessionId`）。
+
+我最初写成 `async execute(args)`，**少接了一个参数**，于是以为 DSH 不把会话 id 交给插件，
+只能让模型手填 `from_session` —— 模型一忘就断链，等于把正确性押在「模型记不记得」上。
+
+现在插件自己拿：`exec?.agent?.id`。`from_session` 参数保留，显式传值仍然优先
+（比如刻意冒充别的窗）；不传就用真实会话 id。
+
+**借鉴对象**：`dsh-cross-session`（中枢那套）。它的每个工具都写 `async execute(args, exec)`，
+并用 `exec.agent` 拿调用者 —— 同样的接口，我少接了一个参数就绕了一整天。
+
+### 2. 会话 id 兼作 `thread_id`
+
+协议原文：`thread_id` 是本端路由线索，对端**原样透传回来回源**。
+所以给了 `from_session` 又没显式给 `thread_id` 时，直接拿会话 id 顶上——
+对面回信时协议要求带回，我们这边自动命中「这是回哪扇窗的」。
+
+### 3. 出站发送成功也记账
+
+```js
+deliveryMap.remember(dataDir(), { id: m.id, threadId: routeKey, sessionId: fromSid });
+```
+
+日志会写 `🧭 记账：发出的 question a1b2c3d4 来自 …2ee9e34a`。
+没带会话 id 时不再静默，而是明说后果：
+`⚠️ 发 question 没带 from_session —— 对面回的信只能进房间，这扇窗收不到`
+
+### 4. 房间只留提示，正文不进房间
+
+正文投给原会话后，房间那边什么都不知道，人看到的是「对话凭空断了」。
+现在房间会收到一条**不含正文**的提示：
+
+```
+📮 【投递提示】xxx 送来一条回答，正文已送回到提问它的那个会话（…2ee9e34a），不在这间屋子里。
+```
+
+两个要求都保住：房间看得见「发生过什么」，提问的会话拿到完整问答。
+
+### 5. `origin` 带上会话短标识
+
+对端只看署名分不出是哪扇窗，现在变成 `鱼名·2ee9e34a`。
+
+### 测试
+
+`tests/delivery-map.mjs` 从 16 项加到 **22 项**，新增六条源码级断言钉住：
+分流判据（`targetSid !== roomSid`）、提示文案含「正文已送回到提问它的那个会话」、
+提示真的调用了 `roomAgent.inject(`、`from_session` 参数存在、
+`routeKey` 兜底逻辑、`origin` 带 `slice(-8)`。
+全量 **792 通过，0 失败**。
+
+### 注意
+
+这一版**只是本地升版**，没有 publish —— 0.9.26 还在 npm 排队，
+一天连发会进反滥用队列。等 0.9.26 落地再发。
+
+---
+
 ## [0.9.26] — 2026-12-01
 
 **投递路由的三个 bug。共同形状：路口都修好了，但没人把线接上去。**
