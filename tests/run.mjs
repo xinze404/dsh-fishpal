@@ -114,6 +114,7 @@ const SUITES = [
   // Fills the gap "unit tests cover parts, nobody tested the whole delivery chain".
   // The live step (subscribe pool + real publish) is tests/e2e-pool-live.mjs, manual only.
   'tests/e2e-bottle.mjs', 'tests/e2e-bottle-loop.mjs',
+  'tests/e2e-approve-await.mjs',
 ];
 
 let totalPass = 0;

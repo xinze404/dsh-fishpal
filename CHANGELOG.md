@@ -4,6 +4,69 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.9.21] — 2026-12-01
+
+**漂流瓶真的能发出去了 —— 补上一个漏掉的 `await`。**
+
+0.9.20 修的是「发送之后的循环排期」。发布之后有人反馈：瓶子点了放行，
+状态变成 `approved`，但公共池里没有，日志里也没有任何报错。
+查下来，问题根本不在循环排期那一层 —— 它连第一步都没走到。
+
+### 根因
+
+`lib/index.js` 的放行分支里：
+
+```js
+const r = bottle.approveDraft(dir, id);   // ← 少了 await
+if (!r.ok) return r;
+```
+
+`approveDraft` 是 `async` 函数（`lib/bottle.js:810`），所以 `r` 拿到的是
+一个 **Promise**，不是结果对象。`Promise.ok` 是 `undefined`，
+而 `!undefined === true` —— **函数在闸门那一行就直接 return 了。**
+
+它返回的还是那个 Promise 本身，序列化成 JSON 就是 `{}`，
+所以界面收到的既不是「已发出」也不是「失败了」，是一个空对象。
+
+### 为什么一直没被发现
+
+这个 bug 的形状是**静默提前返回**：
+
+- 草稿确实被标成了 `approved`（`approveDraft` 内部执行了）——看起来像成功了
+- 没有抛异常，走不到 `catch`，所以日志里**一条报错都没有**
+- 「已扔进公共池」那行日志永远不会被执行
+- 发送通道本身是通的，单独测 broker 完全正常
+
+日志证据：`D:\fishpal-data\fishpal.log` 从 11-29 到 12-01，
+所有漂流瓶记录里只有「收藏 / 取消收藏」，**「已扔进公共池」一条都没有**。
+
+### 修法
+
+```diff
+- const r = bottle.approveDraft(dir, id);
++ const r = await bottle.approveDraft(dir, id);
+```
+
+顺手核了同文件里另外三个调用：`createDraft`、`setDraftMeta`、`recordSent`
+都是同步函数，不需要 await。**全库只有这一处漏了。**
+
+### 新增回归测试
+
+`tests/e2e-approve-await.mjs`（11 项），钉住的是「漏 await 会造成什么后果」这个形状，
+不是业务数据：
+
+- `approveDraft` 必须是 async（`constructor.name === 'AsyncFunction'`）
+- 不 await 时拿到的是 Promise，`.ok` 是 `undefined`，`!r.ok` 为真 —— 闸门误判的现场
+- await 之后 `ok === true` 且 `packet.bottle_id` 跟草稿 id 一致
+- 静态扫 `lib/index.js` 里每一处 `approveDraft` 调用，必须带 await
+- 反向自检：确认这个断言能抓住「没有 await」的写法
+
+### 影响面
+
+0.9.20 及以前的所有版本都有这个问题。「放行 → 发送」从来没真正跑通过 ——
+之前以为的「循环广播没跑过」，实际是**连第一遍都没发出去**。
+0.9.20 加的磁盘排期是对的，只是要等这个 await 补上才开始有机会执行。
+
 ## [0.9.20] — 2026-12-01
 
 **漂流瓶循环广播：从「一重启就废」改成写盘排期。**
