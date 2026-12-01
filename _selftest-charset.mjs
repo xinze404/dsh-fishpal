@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 字符集闸门自测 —— 跑法：node _selftest-charset.mjs
  *
  * 只用无害的码位构造样本（私用区、零宽、bidi、控制符），
@@ -143,5 +143,5 @@ console.log('=== 屏蔽表 ===');
   loadBlocklist(true);
 }
 
-console.log(`\n合计：${pass} 通过，${fail} 失败`);
+console.log(`\n结果：${pass} 通过，${fail} 失败`);
 process.exit(fail ? 1 : 0);

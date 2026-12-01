@@ -34,7 +34,10 @@ ok('全局分支有「全局 · 所有好友共用」', /全局 · 所有好友�
 ok('全局分支就地算拉黑/软删（不引用 TDZ 变量）', /sorted\.filter\(\(f\) => f\.blocked\)/.test(drawer));
 
 // 3. 左栏有回到全局的入口
-ok('左栏有「全局」这一行', /href="\?" data-global="1"/.test(SRC));
+// ★ 2026-12-01：地址从 "?" 改成 "?global=1" —— 那个 global=1 是给前端看的信号，
+//   光跳过来不够，还得让 fpRestoreSelection 知道「这次是用户主动退出的」，
+//   否则它会读 localStorage 里记的上次好友、立刻把人弹回去（岸看到的「闪一下」）。
+ok('左栏有「全局」这一行', /href="\?global=1" data-global="1"/.test(SRC));
 ok('全局行在选中好友时不带 active', /'<a class="peer global' \+ \(selectedFp \? '' : ' active'\)/.test(SRC));
 
 // 4. 逻辑等价表：sel 指不到人 / 为空 → cur 为 null
