@@ -86,7 +86,7 @@ try {
   ck('删完还剩 b1 / b2', afterDel.filter((x) => ['b1', 'b2'].includes(x.id)).length === 2, 'n=' + afterDel.length);
 
   // 4b. ★ 只清「丢出去的」——「收到的」必须**一条都不少**
-  //     （岸：「当然这个也是可以删的」+「两个展览馆」= 各清各的）
+  //     （用户：「当然这个也是可以删的」+「两个展览馆」= 各清各的）
   const inBefore = disk().items.filter((x) => (x.direction || 'in') === 'in').length;
   const clrOut = await post({ action: 'clear', keepFavorites: true, direction: 'out' });
   ck('只清 out 返回 ok', clrOut.json.ok === true);

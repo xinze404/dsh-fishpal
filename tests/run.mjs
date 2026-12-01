@@ -117,6 +117,11 @@ const SUITES = [
   'tests/e2e-approve-await.mjs',
   'tests/e2e-sign-in-body.mjs',
   'tests/e2e-review-room.mjs',
+  // ★ 2026-12-01：这个列表是**手写的**，新测试文件不会自己进来。
+  //   我写完 bottle-loop-storm 跑全量，合计还是 751 —— 说明它压根没被执行。
+  //   「写进 tests/ 目录」不等于「被 npm test 跑到」，这两件事不一样。
+  //   以后新增测试，记得同时加到这里。
+  'tests/bottle-loop-storm.mjs',
 ];
 
 let totalPass = 0;

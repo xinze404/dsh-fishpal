@@ -205,7 +205,7 @@ try {
     generatedAt: new Date().toISOString(), globalLevel: 'chat-only',
   });
   line(typeof probeHtml === 'string' && probeHtml.length > 1000, '新代码渲染出页面', probeHtml.length + ' 字节');
-  // ★ 2026-12-01 岸：「就是有两个展览馆，一个是收的瓶子，一个是丢的瓶子。」
+  // ★ 2026-12-01 用户：「就是有两个展览馆，一个是收的瓶子，一个是丢的瓶子。」
   //   所以这里查**两个 id 都在**；少一个就是「功能没做」。
   line(probeHtml.includes('id="bottleHistoryIn"'), '「收到的瓶子」馆在页面里');
   line(probeHtml.includes('id="bottleHistoryOut"'), '「丢出去的瓶子」馆在页面里');
@@ -228,7 +228,7 @@ try {
 // ── ③c 3080 上是不是已经有一个 DSH ───────────────────────────────────────
 // ★ 2026-12-01 那场事故的引爆点就在这一条上：DSH 被起了两次，
 //   第二个实例去抢 3080 → `startup failed: 2 required plugins did not activate`，
-//   然后 fishpal 反复重启了 5 次、会话被回滚，岸花了四十分钟才救回来。
+//   然后 fishpal 反复重启了 5 次、会话被回滚，用户花了四十分钟才救回来。
 //   出事之前**没有任何一处问过「是不是已经有一个在跑」**。现在问了。
 console.log('\n=== ③c 3080 上是不是已经有一个 DSH ===');
 {

@@ -1,4 +1,4 @@
-// 回归：没选好友 = 全局面板（2026-11-30 晚岸：「有好友之后就只看得到那个好友的界面，
+// 回归：没选好友 = 全局面板（2026-11-30 晚用户：「有好友之后就只看得到那个好友的界面，
 // 能不能不点好友看全局？」原行为：selectedFp 默认落 sorted[0]，永远没有「没选」这个状态。）
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ ok('全局分支就地算拉黑/软删（不引用 TDZ 变量）', /sorted\.filt
 // 3. 左栏有回到全局的入口
 // ★ 2026-12-01：地址从 "?" 改成 "?global=1" —— 那个 global=1 是给前端看的信号，
 //   光跳过来不够，还得让 fpRestoreSelection 知道「这次是用户主动退出的」，
-//   否则它会读 localStorage 里记的上次好友、立刻把人弹回去（岸看到的「闪一下」）。
+//   否则它会读 localStorage 里记的上次好友、立刻把人弹回去（用户看到的「闪一下」）。
 ok('左栏有「全局」这一行', /href="\?global=1" data-global="1"/.test(SRC));
 ok('全局行在选中好友时不带 active', /'<a class="peer global' \+ \(selectedFp \? '' : ' active'\)/.test(SRC));
 

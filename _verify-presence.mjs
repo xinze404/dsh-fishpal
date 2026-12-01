@@ -1,5 +1,5 @@
 // presence：在线状态判据（第①层：对面 DSH 在不在）
-// 2026-11-30 晚岸提的判据坑：「万一对方收到了没回，显示却是不在线」——
+// 2026-11-30 晚用户提的判据坑：「万一对方收到了没回，显示却是不在线」——
 // 这套测试就是钉住「不回 ≠ 不在线」。
 import assert from 'node:assert/strict';
 import {
@@ -57,7 +57,7 @@ ok('在线但超过 STALE → away', pres.stateOf('A', T0 + STALE_MS + 1) === ST
 ok('在线且刚好在 STALE 内 → online', pres.stateOf('A', T0 + STALE_MS) === STATE.ONLINE);
 
 // ── ★ 核心判据：不回话不等于不在线 ──────────────────────────────────────
-// 这条是岸自己指出的坑。presence 只认连接层，压根不看 messages / lastAt / 回没回。
+// 这条是用户自己指出的坑。presence 只认连接层，压根不看 messages / lastAt / 回没回。
 pres = createPresence({ now: () => T0 });
 pres.ingest(buildPacket('silent', true, T0), T0);
 ok(
@@ -92,7 +92,7 @@ pres.ingest(buildPacket('F', true, T0), T0);
 ok('刚收到时 freshOf 是 true', pres.freshOf('F', T0 + 1000) === true);
 ok('超过 FRESH 后 freshOf 是 false', pres.freshOf('F', T0 + 5 * 60_000) === false);
 
-// ── 惰性探测（岸 2026-11-30 晚的方案）────────────────────────────────────
+// ── 惰性探测（用户 2026-11-30 晚的方案）────────────────────────────────────
 pres = createPresence({ now: () => T0 });
 ok('从没收到过 → 不该探', pres.due('ghost', T0).due === false);
 

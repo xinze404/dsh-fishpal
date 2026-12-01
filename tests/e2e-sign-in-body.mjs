@@ -1,7 +1,7 @@
 // 漂流瓶署名进正文（2026-12-01）：
-// 岸：「选了那个显示群昵称的选项，但没有出现在正文里呀。」
+// 用户：「选了那个显示群昵称的选项，但没有出现在正文里呀。」
 // 这份测试钉住三件事：
-//   ① 勾了署名，正文末尾就要有「—— 署名：XXX」（旧版收件方也看得见）
+//   ① 勾了署名，正文末尾就要有「用户在QQ群的昵称：XXX」（旧版收件方也看得见）
 //   ② 不勾，正文一个字都不能变
 //   ③ PoW 必须用**拼好之后**的正文 —— 用原文算的会验不过，对方就收不到
 // 用法：node tests/e2e-sign-in-body.mjs
@@ -31,14 +31,14 @@ function tmpDir(tag) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `fp-sign-${tag}-`));
 }
 
-const SIGN = '—— 署名：';
+const SIGN = '用户在QQ群的昵称：';
 const main = async () => {
   // ── 一、瓶子：带署名 ────────────────────────────────────────
   const dir1 = tmpDir('a');
   const made = bottle.createDraft(dir1, {
     text: '今天的湖面很平。',
     enableLocate: true,
-    qqNick: '大肥鱼',
+    qqNick: '测试昵称',
   });
   const draftId = made?.draft?.id ?? made?.id;
   ok('草稿建出来了', !!draftId, JSON.stringify(made).slice(0, 120));
@@ -47,10 +47,10 @@ const main = async () => {
   ok('报文算出来了', built.ok === true, built.error || '');
   const pkt = built.packet || {};
 
-  ok('正文里有署名', String(pkt.text).includes(SIGN + '大肥鱼'), JSON.stringify(pkt.text));
+  ok('正文里有署名', String(pkt.text).includes(SIGN + '测试昵称'), JSON.stringify(pkt.text));
   ok('正文开头还是原文', String(pkt.text).startsWith('今天的湖面很平。'), JSON.stringify(pkt.text).slice(0, 60));
   ok('署名在原文之后（落款感）', String(pkt.text).indexOf('今天的湖面很平。') < String(pkt.text).indexOf(SIGN));
-  ok('qq_nick 字段还在（老字段没丢）', pkt.qq_nick === '大肥鱼', String(pkt.qq_nick));
+  ok('qq_nick 字段还在（老字段没丢）', pkt.qq_nick === '测试昵称', String(pkt.qq_nick));
   ok('enable_locate 字段还在', pkt.enable_locate === true);
 
   // ── 二、PoW 必须用拼好的正文 ────────────────────────────────
@@ -99,11 +99,11 @@ const main = async () => {
     bottleId,
     text: '收到了，谢谢你。',
     toAnonPub: senderPub,
-    qqNick: '大肥鱼',
+    qqNick: '测试昵称',
     enableLocate: true,
   });
   ok('回信草稿建出来了', r1.ok === true, r1.error || '');
-  ok('回信草稿记住了署名', r1.reply?.qqNick === '大肥鱼', JSON.stringify(r1.reply));
+  ok('回信草稿记住了署名', r1.reply?.qqNick === '测试昵称', JSON.stringify(r1.reply));
 
   const rb = await bottle.buildReplyPacket(dir3, bottleId);
   ok('回信报文算出来了', rb.ok === true, rb.error || '');
@@ -112,9 +112,9 @@ const main = async () => {
   const myKeys = bottleCrypto.bottleKeyOf(dir3, bottleId);
   const plain = bottleCrypto.openReplyText(myKeys, rb.packet.anon_pub, rb.packet.sealed, bottleId);
   ok('回信解得开', plain && typeof plain.text === 'string', JSON.stringify(plain).slice(0, 100));
-  ok('解出来的正文里有署名', String(plain?.text).includes(SIGN + '大肥鱼'), JSON.stringify(plain?.text));
+  ok('解出来的正文里有署名', String(plain?.text).includes(SIGN + '测试昵称'), JSON.stringify(plain?.text));
   ok('解出来的正文开头还是原文', String(plain?.text).startsWith('收到了，谢谢你。'));
-  ok('回信外层也带 qq_nick（旧版收件方有得读）', rb.packet.qq_nick === '大肥鱼', String(rb.packet.qq_nick));
+  ok('回信外层也带 qq_nick（旧版收件方有得读）', rb.packet.qq_nick === '测试昵称', String(rb.packet.qq_nick));
 
   // ── 五、回信：不署名 ────────────────────────────────────────
   const dir4 = tmpDir('d');

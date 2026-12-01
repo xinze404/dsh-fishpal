@@ -1,7 +1,7 @@
 /**
  * 回归：收下的瓶子必须走「鱼和鱼」工作区投递，不能再退回 pickAgent 那套猜的逻辑。
  *
- * 背景（2026-12-01，岸）：
+ * 背景（2026-12-01，用户）：
  *   「收下那个漂流瓶之后，根本没有丢到那个鱼和鱼工作区的会话里面。
  *     而且就算丢了，也可能不是正在用的。」
  *
@@ -54,12 +54,18 @@ ok(/async function doReview\(/.test(SRC), 'doReview 是 async 函数');
 
 // ── 3. release 分支走 injectViaRoom，而不是直接 inject ───────────
 ok(
-  /const viaRoom = await injectViaRoom\(payload, true\)/.test(SRC),
+  /viaRoom = await injectViaRoom\(payload, true\)/.test(SRC),
   'release 分支 await injectViaRoom(payload, true)',
 );
+// ★ 2026-12-01 用户：「所有投入都投到一个会话里。除了问问题。」
+//   question 不进社交会话 —— 它走 inject()，进当前活着的那个会话。
 ok(
-  /if \(!ok && viaRoom\.fallback\)/.test(SRC),
-  '只有宿主没有房间能力时才退回老的 inject()',
+  /const isQuestion = payload\.type === 'question'/.test(SRC),
+  'question 被单独识别出来',
+);
+ok(
+  /if \(!ok && \(viaRoom\.fallback \|\| isQuestion\)\)/.test(SRC),
+  '只有宿主没有房间能力时（或 question）才退回老的 inject()',
 );
 
 // ── 4. 老的直接 inject 调用不应该再出现在 release 主路径上 ───────

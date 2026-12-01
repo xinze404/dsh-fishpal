@@ -43,3 +43,8 @@ _shot-*.png
 
 # 一次性脚本
 _set-desc.mjs
+
+# 打包解包产物（本地验证用）
+_pack/
+_unpack/
+_pack2/

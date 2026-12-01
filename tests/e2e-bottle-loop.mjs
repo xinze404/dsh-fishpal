@@ -78,9 +78,26 @@ await okAsync('plan 写盘 + 新进程 due 读得到（= 重启不丢）', async
      console.log(JSON.stringify({ n: d.length, ids: d.map(x => x.bottleId), raw: d[0] && d[0].raw }));`,
   );
   const got = JSON.parse(out);
-  assert.equal(got.n, 2, '新进程应该看到 2 跳');
+  // ★ 2026-12-01 改：due() 现在每只瓶子一次只给 1 跳（防「重启补发风暴」），
+  //   所以「新进程一次看到 2 跳」这条旧断言不再成立。
+  //   但**重启不丢**这个语义没变 —— 两跳都还在磁盘上，逐跳消费能拿全。
+  assert.equal(got.n, 1, '新进程一次只看到 1 跳（节流，不是丢了）');
   assert.equal(got.ids[0], 'bd_test_1');
   assert.equal(got.raw, '{"hello":"bottle"}');
+
+  // 逐跳消费，两跳都能拿到 —— 这才是「重启不丢」的真正判据
+  const out2 = runFresh(
+    dir,
+    `const a = L.due(dir, ${now + 8_000_000});
+     L.consume(dir, a[0].bottleId, a[0].at);
+     const b = L.due(dir, ${now + 9_000_000});
+     L.consume(dir, b[0].bottleId, b[0].at);
+     const c = L.due(dir, ${now + 9_000_000});
+     console.log(JSON.stringify({ got: [a.length, b.length], after: c.length }));`,
+  );
+  const got2 = JSON.parse(out2);
+  assert.deepEqual(got2.got, [1, 1], '两次各拿一跳');
+  assert.equal(got2.after, 0, '两跳都消费掉了，排期空了（一跳不丢）');
 });
 
 // ── 2. 没到点的不 due ─────────────────────────────────────────
@@ -92,14 +109,27 @@ ok('没到点的不返回', () => {
   assert.equal(mod.due(dir, now + 3600_000 + 1).length, 1, '到点就该发');
 });
 
-// ── 3. 过了几跳全返回（重启补发）────────────────────────────────
-ok('重启期间错过几跳就补几跳，并且标 overdue', () => {
+// ── 3. 过了几跳：逐跳补，不丢也不风暴 ──────────────────────────
+ok('重启期间错过的跳逐条补，不一次全轰出去', () => {
   const dir = tmpDir();
   const t0 = 1_000_000;
   mod.plan(dir, { bottleId: 'bd_t3', raw: '{}', rounds: [t0 + 1000, t0 + 2000, t0 + 3000], expireAt: 0 });
+
+  // ★ 2026-12-01 改：一次只补 1 跳（防「重启补发风暴」：
+  //   关一夜错过 6 跳，旧实现会零间隔连发 6 个一模一样的瓶子）。
   const d = mod.due(dir, t0 + 3_600_000);
-  assert.equal(d.length, 3, '三跳都过了，应该都返回');
-  assert.ok(d.every((x) => x.overdue === true), '超过 60 秒的应标 overdue');
+  assert.equal(d.length, 1, '一次只补 1 跳（防风暴）');
+  assert.ok(d[0].overdue === true, '超过 60 秒的应标 overdue');
+
+  // 但**一跳都不丢** —— 逐跳消费，三跳全拿得到
+  mod.consume(dir, d[0].bottleId, d[0].at);
+  const d2 = mod.due(dir, t0 + 3_600_000);
+  assert.equal(d2.length, 1, '第二跳还在');
+  mod.consume(dir, d2[0].bottleId, d2[0].at);
+  const d3 = mod.due(dir, t0 + 3_600_000);
+  assert.equal(d3.length, 1, '第三跳还在');
+  mod.consume(dir, d3[0].bottleId, d3[0].at);
+  assert.equal(mod.due(dir, t0 + 3_600_000).length, 0, '三跳全补完了');
 });
 
 // ── 4. consume 只划掉那一跳 ───────────────────────────────────
