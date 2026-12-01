@@ -77,8 +77,12 @@ const ctx = {
   },
 };
 
+const step = (n) => console.log('[step] ' + n);
+
 try {
+  step('apply 前');
   mod.apply(ctx, {});
+  step('apply 后');
 
   const names = [...tools.keys()].sort();
   console.log('注册的工具：' + names.join(' / '));
@@ -90,11 +94,15 @@ try {
   const trust = tools.get('fishpal_trust');
 
   // 没配对时改信任级别应该拒绝
+  step('trust.execute 前');
   const t1 = await trust.execute({ trust_level: 'trusted' });
+  step('trust.execute 后');
   ok(t1.ok === false && /配对/.test(t1.text), '没配对 → fishpal_trust 拒绝');
 
   // 空信箱
+  step('review.list 前');
   const r1 = await review.execute({ action: 'list' });
+  step('review.list 后');
   ok(r1.ok === true && /没有待审/.test(r1.text), '空信箱 → 没有待审');
 
   // 模拟一条陌生人来信被隔离
