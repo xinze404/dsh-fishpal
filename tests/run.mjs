@@ -115,6 +115,9 @@ const SUITES = [
   // The live step (subscribe pool + real publish) is tests/e2e-pool-live.mjs, manual only.
   'tests/e2e-bottle.mjs', 'tests/e2e-bottle-loop.mjs',
   'tests/e2e-approve-await.mjs',
+  // ★ 2026-12-02：两台模拟机走完整链路（配对→确认码→加密收发→篡改→注入→ack→限流）。
+  //   用的是生产代码 peer.send/receive，只有 MQTT 那一跳换成了内存管道。
+  'tests/e2e-sim.mjs',
   'tests/e2e-sign-in-body.mjs',
   'tests/e2e-review-room.mjs',
   // ★ 2026-12-01：这个列表是**手写的**，新测试文件不会自己进来。
