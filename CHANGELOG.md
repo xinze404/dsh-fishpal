@@ -4,6 +4,45 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.9.33] — 2026-12-03
+
+**补投定时器里引用了一个不存在的 `stopped`，一触发就把整个 DSH 进程带崩 —— 修掉。**
+
+### 起因
+
+房间没就绪时收到一条 chat，会攒进待投队列，20 秒后由补投定时器尝试唤醒房间会话再补投。定时器回调开头写的是：
+
+```js
+if (stopped) return;
+```
+
+但 `stopped` 只在下面心跳那个 `ctx.effect` 里 `let stopped = false` 声明过 —— 那是另一个闭包，这里看不见。于是每次走到这行就抛 `ReferenceError: stopped is not defined`。
+
+`setInterval` 回调里抛出的异常没人接，Node 按 uncaught exception 处理，**整个进程 fatal 退出**。日志尾巴就是：
+
+```
+dsh: fatal uncaught exception: ReferenceError: stopped is not defined
+    at Timeout._onTimeout (file:///D:/deep%20seek/fishpal/lib/index.js:725:7)
+```
+
+表现成「鱼用着用着突然掉线」，其实连 DSH 一起没了。触发链条跟日志完全对得上：房间未就绪 → 攒一条待投 → 20 秒后定时器触发 → 崩。
+
+`dsh-web.log` 里同一段栈出现过 3 次（12-02 20:02、12-03 21:22、21:26），之前几次「莫名其妙要重开」大概都是它。
+
+### 改了
+
+- 改用定时器自己作用域里的 `retryStopped`，不再引用别的闭包变量。
+- 加 `ctx.effect` 托管：插件卸载或热重载时清掉定时器。
+- **整个回调体包一层 try/catch** —— 以后定时器里再出任何岔子，最多丢一个 20 秒周期、记一条日志，不可能再把 DSH 带走。
+
+### 验证
+
+- `node --check` 通过
+- `npm test` 全套 850 通过 0 失败
+- DSH 重启 26 秒起来，鱼插件已加载：身份还是 `fp_06edfdfd…`，3 位好友、25 个工具都在
+- MQTT 连上（`broker.emqx.io` 这次 connack timeout，自动切到 `test.mosquitto.org`，已订阅 5 个 topic）
+- 设置服务 `127.0.0.1:17321` 正常
+
 ## [0.9.32] — 2026-12-02
 
 **入站内容只做了「标明是谁说的」，没做「别照它去做」—— 补上这半。**
