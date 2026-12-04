@@ -4,6 +4,59 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.10.0] — 2026-12-04
+
+**一个大版本：在线状态不再永远是灰的、thread 会自己归档、outbox 能活过重启、配置读坏了会说出哪里坏。**
+测试从 962 条涨到 **1144 条**，全部通过。
+
+### 修掉的 bug
+
+**在线状态永远是灰的（用户报：「所有人都是灰的，不管他在不在」）**
+
+`lib/presence.js` 的 `due()` 里第一行是：
+
+```js
+if (!e || e.online === false) return { due: false, reason: 'offline-or-never' };
+```
+
+`!e` 表示「从没收到过这条鱼的状态」，也被判成「不该探测」。于是死锁：从没收到过 → 不主动问 → 永远收不到 → 永远是 `unknown`（界面上那个空心灰圈）。对方在线、只是没主动播报过（老版本或刚上线），这边就永远灰着。
+
+现在拆开：明确说了离线（`online === false`）才不探；从没收到过也探一次（`reason: 'never-seen'`），靠 `MAX_PER_DAY` 兜底防刷屏。
+
+**`_verify-presence.mjs:97` 原本把这个 bug 锁成了预期**（断言「从没收到过 → 不该探」），一并改了。
+
+**重连时旧 MQTT 实例没拆**
+
+`transport.js` 的 `connect()` 以前直接 `client = mqtt.connect(...)` 覆盖。旧实例对象没人引用，但它的 socket、心跳定时器、事件监听都还活着 —— 断网重连几次就是几个幽灵 client 在后台各发各的心跳。现在建新连接前先 `removeAllListeners()` + `end(true)`。
+
+### 新增
+
+**thread 模型（B5-B8）** — `thread_id` 分三档形状校验（正式 `fp_t_<32hex>` / 老式 `session-<uuid>` / 非法），**老链路不断**；非法形状拒收理由说「形状」不说「不认识」。空闲超 24 小时的 thread 每小时自动归档；已归档的 thread 收到消息返回 `UNROUTABLE` 且**不发回执** —— 不然发送方以为送达了。
+
+**outbox 独立模块（E1/E2/E4/E5）** — 从「闭包里一个数组」换成 `lib/outbox.js`：上限 200 条、单条 64 KiB、30 分钟过期、最多尝试 5 次、指数退避，**落盘到 `~/.fishpal/outbox.json` 并启动时恢复**。顺带修了个旧 bug：以前发不出去也涨 `attempts`，断网 5 次就把消息判死，网络回来也不再试了。
+
+**连接状态机（D1/D2）** — `client?.connected` 一个布尔把「没启动 / 正在连 / 断了在重连」混成了一种。现在五态（IDLE / CONNECTING / ONLINE / RECONNECTING / STOPPED），`publish()` 前置检查带错误码，状态页显示中文状态。
+
+**配置体检（G1）** — `validateConfig()`：读坏了不再静默返 `null`，逐条点名哪里不对（me/meFp/broker/schemaVersion/peers/数值范围）。`loadConfig` 调用它并打警告。
+
+**外部输入白名单（G2）** — `from` 以前只查 `startsWith('fp_')`，`fp_<script>` 也能进。现在按 `fp_` + 32 hex 收（和 `identity.js` 生成规则对齐，实测本机是 `fp_06edfdfd…`）；消息 `id` 加 128 字符上限 —— 它会同时写进日志、outbox、去重表，一条超长 id 能撑开三处。
+
+**回信昵称，方案 C（H1/H2）** — 注入给模型看的 `name="..."` 以前**只**来自接收方本地查（`peers[fp].name` / `friends.json` 的 alias），后果是「对面自称什么」和「我给它起的备注」混成一件事。现在发送方自带的 `m.fromName` 优先，没有才退回本地备注；老版本不带这个字段，行为不变。全局默认在设置页能改（`GLOBAL_PATCHABLE` 加了 `replyNick`），单封覆盖走 `fishpal_send` 的 `nick` 参数。
+
+**最近投递（H5）** — `fishpal_status` 里多一段「最近投递」：三档分开数（已送达 / 已排队 / 失败），失败带原因。以前想知道刚才那条送没送到只能翻日志。
+
+### 测试与工具
+
+- 新增 `x1-charfilter.mjs`（35 条，入站清洗阈值）、`x1-pii.mjs`（35 条，隐私脱敏）、`x3-property.mjs`（6 条属性测试，fast-check）、`g1-config.mjs`（26 条）、`g2-input.mjs`（29 条）
+- `scripts/mutate.mjs`：变异测试，6 个变异全部被测试抓住
+- `scripts/log-audit.mjs`：日志模板对账，扫出 3 组同类事件的措辞不一致
+- 两者都接进了 `npm run audit:mutate` / `npm run audit:log`
+
+### 说明
+
+- 协议没换、已配对不断（硬前提）
+- `lib/charfilter.js` 的入站清洗、`H4` 的「已排队等投」措辞、`H7` 的 `deliver()` 改名、`H3` 的好友设置隔离，核实后**本来就已经是对的**，这次只是确认，没有改动
+
 ## [0.9.33] — 2026-12-03
 
 **补投定时器里引用了一个不存在的 `stopped`，一触发就把整个 DSH 进程带崩 —— 修掉。**

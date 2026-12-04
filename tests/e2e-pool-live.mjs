@@ -1,6 +1,8 @@
 // 单连接先订阅后发布：证明公共池真的能收到
 import mqtt from 'mqtt';
-import * as bottle from './lib/bottle.js';
+// ★ 2026-12-04 修：原来是 './lib/bottle.js' —— tests/ 下没有 lib，少写一个点，
+//   这个测试从写下来那天起就一直 ERR_MODULE_NOT_FOUND（而且它没进 SUITES，所以没人发现）。
+import * as bottle from '../lib/bottle.js';
 
 const DIR = 'D:/fishpal-data';
 const POOL = 'fishpal/bottle/pool';

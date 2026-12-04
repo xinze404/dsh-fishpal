@@ -94,7 +94,13 @@ ok('超过 FRESH 后 freshOf 是 false', pres.freshOf('F', T0 + 5 * 60_000) === 
 
 // ── 惰性探测（用户 2026-11-30 晚的方案）────────────────────────────────────
 pres = createPresence({ now: () => T0 });
-ok('从没收到过 → 不该探', pres.due('ghost', T0).due === false);
+// ★ 2026-12-04 改了这条断言（用户报的 bug：「在线，所有人都是灰的，不管他在不在」）。
+//   原来这里断言「从没收到过 → 不该探」，理由是「省着点」。
+//   但那是**死锁**：从没收到过 → 不探 → 永远收不到 → 永远 unknown（空心灰圈）。
+//   对方在线、只是没主动播报过（老版本、或刚上线），这边就永远灰着。
+//   现在：从没收到过也探一次，靠 MAX_PER_DAY 兜底防刷屏。
+ok('从没收到过 → 探一次（不探就是死锁）', pres.due('ghost', T0).due === true);
+ok('从没收到过 → reason 说得清', pres.due('ghost', T0).reason === 'never-seen');
 
 pres.ingest(buildPacket('P', true, T0), T0);
 ok('刚收到状态 → 不该探（省着点）', pres.due('P', T0 + 1000).due === false);

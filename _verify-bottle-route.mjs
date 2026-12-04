@@ -26,10 +26,12 @@ ok(
     pick.indexOf('preferActive && lastAgent') < pick.indexOf('if (!allowFallback)')
 );
 
-// ── 2. inject() 只对 bottle / bottle_reply 开这个口子 ─────────────────────
-const iStart = SRC.indexOf('function inject(m, suspicious)');
+// ── 2. deliver() 只对 bottle / bottle_reply 开这个口子 ───────────────────
+// ★ 2026-12-04：函数从 inject 改名成 deliver（跟 136 行 Cordis 的
+//   `export const inject` 撞名，读代码容易看串）。断言跟着改。
+const iStart = SRC.indexOf('function deliver(m, suspicious)');
 const iEnd = SRC.indexOf('return true;', iStart);
-assert.ok(iStart > 0 && iEnd > iStart, '找不到 inject');
+assert.ok(iStart > 0 && iEnd > iStart, '找不到 deliver');
 const inj = SRC.slice(iStart, iEnd);
 
 ok('inject 里定义了 isBottle', /const isBottle\s*=/.test(inj));

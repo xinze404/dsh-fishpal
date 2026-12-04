@@ -126,6 +126,41 @@ const SUITES = [
   //   以后新增测试，记得同时加到这里。
   'tests/bottle-loop-storm.mjs',
   'tests/delivery-map.mjs',
+  // ★ 2026-12-04（A3）：没带 thread_id 的入站消息先反查归属，找不到才 bg。
+  //   这套盯的是「路口修好了没人接线」那类 bug —— router.routeInbound 写完了
+  //   但 index.js 一次没调用过。两边（router / delivery-map）都有人看着。
+  'tests/a3-routing.mjs',
+  // ★ 2026-12-04（A4）：待回答的问题清单。一半断言在测「销账」——
+  //   只记不销的表几天后就会堆满答过的，比没有表更糟。
+  'tests/a4-questions.mjs',
+  // ★ 2026-12-04（B5/B6）：thread_id 形状三档 + reply_to 在实际路由里优先。
+  //   其中「session-* 仍然能路由」那条是**故意的护栏** —— 谁把形状改成一刀切，
+  //   它第一个红。线上真数据就是 session-<uuid>，一刀切会断掉每一条现存路由。
+  'tests/b5-b6-thread.mjs',
+  // ★ 2026-12-04（B7/B8）：thread 静默 24h 自动过期；归档 thread 来信进 unroutable。
+  //   「一个回执都没发」那条单独列出来 —— 现在天然成立，但以后谁给 routeInbound
+  //   加一行 sendReceipt，它会立刻红。
+  'tests/b7-b8-expiry.mjs',
+  // ★ 2026-12-04（D1）：传输层五状态机。只测纯函数 nextState ——
+  //   transport 一造出来就真去连网，测试里没法在里面验状态。
+  //   但转移规则只有一份（nextState），闭包那份只是把四个布尔递进去。
+  'tests/c1-mailbox.mjs',
+  'tests/d1-state.mjs',
+  // ★ 2026-12-04（E1/E2/E4/E5）：待确认队列的上限、超时、放弃、落盘。
+  //   边界值专测：塞 300 条只留 200、正好 64 KiB 收不收、正好 30 分钟过不过期。
+  'tests/e1-outbox.mjs',
+  // ★ 2026-12-04（G1）：配置体检。读坏了要说得清哪里坏，不许静默变 undefined。
+  'tests/g1-config.mjs',
+  // ★ 2026-12-04（G2）：外部输入白名单。fp_ 必须 32 hex，id 有长度上限。
+  'tests/g2-input.mjs',
+  // ★ 2026-12-04（X3）：属性测试。不管输入怎么乱来，outbox 的六条不变式都成立。
+  'tests/x3-property.mjs',
+  // ★ 2026-12-04（X1）：0 覆盖文件的补测，入站清洗的阈值和 blocked 行为。
+  'tests/x1-charfilter.mjs',
+  // ★ 2026-12-04（H1）：回信昵称方案 C —— 发送方自带的 fromName 优先，按外部输入收。
+  'tests/h1-nick.mjs',
+  // ★ 2026-12-04（X1）：隐私脱敏的补测。扫不出来 = 该藏的东西没藏住。
+  'tests/x1-pii.mjs',
 ];
 
 let totalPass = 0;

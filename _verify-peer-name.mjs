@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 2026-12-01 用户问的两件事，各补一条断言。
  *
  * ① 「多好友同时聊天，鱼怎么分别出他们是谁？」
@@ -36,11 +36,13 @@ const P = await import('./lib/protocol.js');
 
 console.log('\n① 投递包裹带不带名字\n');
 
-const base = { from: 'fp_42025ef1d9be1fab7a1637839433509d', type: 'chat', text: '在吗' };
+// ★ 2026-12-04 发布前隐私扫描：这里原本是**真实好友的指纹**，会跟 npm 包发出去。换成假指纹。
+//   测的是「名字可以重、指纹不会」这个行为，不需要真值。
+const base = { from: 'fp_42aabbccddeeff001122334455667788', type: 'chat', text: '在吗' };
 
 const named = P.wrapForInjection(base, { peerName: '小鱼' });
 ok('带备注名时渲染 name="小鱼"', named.includes('name="小鱼"'));
-ok('from 指纹仍然保留（名字可以重，指纹不会）', named.includes('from="fp_42025ef1d9be1fab7a1637839433509d"'));
+ok('from 指纹仍然保留（名字可以重，指纹不会）', named.includes('from="fp_42aabbccddeeff001122334455667788"'));
 
 const unnamed = P.wrapForInjection({ ...base, from: 'fp_abcdef1234567890' });
 ok('没有备注名时退回指纹前 10 位', unnamed.includes('name="fp_abcdef1"'));
@@ -63,7 +65,7 @@ const withFriend = renderUi({
   connected: true,
   friends: [
     {
-      fp: 'fp_42025ef1d9be1fab7a1637839433509d',
+      fp: 'fp_42aabbccddeeff001122334455667788',
       alias: '小鱼',
       name: '小鱼',
       trust_level: 'trusted',
@@ -72,7 +74,7 @@ const withFriend = renderUi({
       muted: false,
     },
   ],
-  selected: 'fp_42025ef1d9be1fab7a1637839433509d',
+  selected: 'fp_42aabbccddeeff001122334455667788',
 });
 ok('选了人：齿轮走好友设置', withFriend.includes('onclick="drawerOpen()"'));
 ok('好友设置里出现了去全局设置的入口', withFriend.includes('onclick="globalSetFromFriend()"'));

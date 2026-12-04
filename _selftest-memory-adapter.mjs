@@ -147,7 +147,17 @@ const entryIn = {
   });
   const r = await A.remember({ ...entryIn, text: '这条会失败' });
   ok(r.ok === false && r.skipped !== true, '适配器抛错被兜住（返回 ok:false）', r);
-  ok(A.getAdapterStatus().status === 'broken', '抛错后标记 broken，不再尝试', A.getAdapterStatus().status);
+  // ★ 2026-12-04 改了这条断言（原来断的是「抛错后标记 broken，不再尝试」）。
+  //   真相：`withTimeout` 只让**我们**不等了，那个 promise 还在跑 ——
+  //   超时那一刻记忆很可能**已经写成功了**，只是没等到回执。
+  //   拿这种情况判「适配器坏了，永久停用」，代价远大于收益：
+  //   12-04 12:18 那条 A2A 就是这么丢了一半记忆，之后所有记忆都不同步了。
+  //   现在改成「连续 3 次失败才停用」，中间成功一次就清零。
+  ok(A.getAdapterStatus().status === 'ready', '单次抛错不停用（还是 ready）', A.getAdapterStatus().status);
+  await A.remember({ ...entryIn, text: '第二次失败' });
+  ok(A.getAdapterStatus().status === 'ready', '两次抛错仍然不停用', A.getAdapterStatus().status);
+  await A.remember({ ...entryIn, text: '第三次失败' });
+  ok(A.getAdapterStatus().status === 'broken', '连续 3 次失败才标记 broken', A.getAdapterStatus().status);
 
   A.unregisterAdapter();
   ok(A.getAdapterStatus().status === 'none', 'unregister 后回到纯通信', A.getAdapterStatus().status);
