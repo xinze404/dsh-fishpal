@@ -145,6 +145,7 @@ const SUITES = [
   //   transport 一造出来就真去连网，测试里没法在里面验状态。
   //   但转移规则只有一份（nextState），闭包那份只是把四个布尔递进去。
   'tests/c1-mailbox.mjs',
+  'tests/c2-qos.mjs',
   'tests/d1-state.mjs',
   // ★ 2026-12-04（E1/E2/E4/E5）：待确认队列的上限、超时、放弃、落盘。
   //   边界值专测：塞 300 条只留 200、正好 64 KiB 收不收、正好 30 分钟过不过期。
