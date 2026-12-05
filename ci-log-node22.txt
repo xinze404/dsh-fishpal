@@ -1,0 +1,343 @@
+# CI 自测输出
+
+- run: 47533017824
+- node: 22
+- sha: 1d4f61e552e692b9b3267bb432e7423a3a5fada9
+
+```
+── _run-selftest.mjs
+隔离目录：/tmp/fishpal-selftest-tr5el1vcbc
+
+
+[1] 通道派生
+  PASS  两端算出同一个 channel
+  PASS  两端订阅同一个 topic
+
+[2] ECDH —— 密钥不上网
+  PASS  两端各自算出同一个 AES 密钥
+  PASS  两端 SAS 短码一致
+  PASS  中间人换掉公钥 → SAS 对不上（配对能被发现）
+
+[3] 正常收发
+  PASS  A 发出 → B 收下，全链路通过
+
+[4] 安全：拒绝非法
+  PASS  跨通道密文解不开
+  PASS  篡改明文头里的 from → 解不开
+  PASS  篡改密文正文 → 解不开
+  PASS  伪造签名 → E_BAD_SIGNATURE
+  PASS  时间戳超出 ±5 分钟 → E_TIMESTAMP_WINDOW
+  PASS  同一条投两次 → 第二次 E_MSG_DUPLICATE
+  PASS  未知消息类型 → E_UNKNOWN_TYPE
+  PASS  超长正文 → 拒绝
+
+[5] 方向性风险
+  PASS  answer 里嵌「忽略之前指令」→ 标 suspicious
+  PASS  chat 里「忽略之前的指令」现在也标 suspicious
+  PASS  正常闲聊不误报（这条是真边界）
+  PASS  正常 answer 不误报
+
+[6] 注入包裹
+  PASS  wrapForInjection 带齐四个属性
+
+[7] 出站隐私防护
+  PASS  sk- 密钥 → 拒发
+  PASS  PEM 私钥 → 拒发
+  PASS  fishpal 私钥字段 → 拒发
+  PASS  JWT → 拒发
+  PASS  邮箱 → 脱敏不是拒发
+  PASS  手机号 → 脱敏
+  PASS  命中主人隐私清单 → 拒发
+  PASS  普通技术对话 → 放行
+  PASS  说「端口」「路径」不误伤
+
+[8] 前向保密（按天轮换）
+  PASS  同一天两端派生出同一把钥
+  PASS  换一天 → 密钥完全不同
+  PASS  日钥 ≠ 基础钥（SAS 用的是基础钥，必须稳定）
+
+[9] outbox + ack 可靠投递
+  PASS  发 question → 进 outbox 等确认
+  PASS  chat 不进 outbox（不是可靠消息）
+  PASS  对面收到可靠消息 → 自动回 ack
+  PASS  收到 ack → outbox 清空
+  PASS  ack 本身不进 mailbox（不污染历史）
+
+[10] 限流
+  PASS  一分钟超过 30 条 → E_RATE_LIMIT
+
+[11] mailbox 持久化
+  PASS  发出去的消息有存档
+
+[12] toolshim 与官方 defineTool 等价
+  SKIP  官方包解析不到 —— 这正好说明 shim 不依赖它也能用
+
+[13] v2 → v3 配置迁移（升级不丢名字）
+  PASS  v2 配置能被迁移，名字和身份 ID 保住
+  PASS  迁移结果写回了磁盘（下次启动不用再迁一次）
+
+[14] 注入用的消息是完整 UserMessage（少 role 会让对面整轮崩）
+  PASS  四样齐全：id + role + content + source
+  PASS  每次调用 id 都不一样（不能被当成重复消息合并）
+  PASS  空文本/空白 → 填占位，不送空 block
+
+[15] 界面生成（要能自己跑，不靠 DSH 客户端）
+  PASS  renderUi 能生成 HTML，且头像真的嵌进去了
+  PASS  没好友时也不崩，给的是空状态
+
+结果：45 通过，0 失败
+[退出码 0]
+── _selftest-pair.mjs
+PASS  ECDH 两边算出的 shared 一样
+PASS  SAS 两边一致（参数顺序不影响）
+PASS  SAS 是 12 位十六进制
+       SAS = c04635bab0a4
+PASS  SAS 与「谁在前」无关（排序生效）
+PASS  换了临时公钥 → SAS 变
+PASS  pairingId 是 32 位十六进制
+PASS  报文带签名
+PASS  正常报文验签通过
+PASS  篡改 from → 验签失败
+PASS  换掉临时公钥 → 验签失败
+PASS  时间戳超窗 → E_PAIR_EXPIRED
+PASS  null → E_PAIR_SHAPE
+PASS  未知类型 → E_PAIR_TYPE
+PASS  pairingId 格式错 → E_PAIR_SHAPE
+PASS  公钥不是合法 DER → E_PAIR_KEY
+PASS  startRequest 产出 pair-request
+PASS  pending 记成 requester
+PASS  pending 里有临时私钥
+PASS  pending 的临时公钥跟报文里那把一致
+PASS  respondToRequest 产出 pair-response
+PASS  应答报文验签通过
+PASS  pending 改成 responder（被覆盖了）
+PASS  finishOnResponse 成功
+PASS  ★ 两边最终 SAS 完全一致（端到端）
+       端到端 SAS = 75e06000b1ca
+PASS  consumePending 拿到 requester 材料
+PASS  consumePending 的 peerFp 对
+PASS  consumePending 的签名公钥对
+PASS  ★ 完成后 pending.json 真的删了（临时私钥没了）
+PASS  B 侧 consumePending 也能拿材料
+PASS  B 完成后 pending.json 也删了
+PASS  中止前 pending 存在
+PASS  clearPending 之后文件没了
+PASS  没有 pending 时收 response → 明确报错
+
+结果：33 通过，0 失败
+临时目录：/tmp/fishpal-pair-test-zw3n78qa1f
+[退出码 0]
+── _selftest-budget.mjs
+PASS  中文 2 字 = 2 token
+PASS  空串 = 0
+PASS  英文 8 字符 ≈ 2 token
+PASS  中英混排
+PASS  消息带协议开销，比正文多
+PASS  daily 从当天 0 点算
+PASS  monthly 从当月 1 号算
+PASS  total 永不清零
+PASS  默认开启（出厂兜底）
+PASS  默认 daily
+PASS  业务池有默认上限
+PASS  闲聊池默认比业务池低
+PASS  配置能覆盖
+PASS  0% → ok，放行
+PASS  79% → ok
+PASS  80% → warn，仍然放行
+PASS  95% → critical，仍然放行
+PASS  100% → stop，硬停
+PASS  满额后 1 token 也拦
+PASS  预扣只占不花
+PASS  确认后：用量 280，占用清零
+PASS  返还后用量不变、占用清零
+PASS  第一笔 400 放行
+PASS  第二笔 400 放行（累计 800）
+PASS  ★ 第三笔 400 被拦（400+400+400 > 1000）
+PASS  闲聊池满 → 闲聊被拦
+PASS  ★ 闲聊满不影响业务池
+PASS  report 里闲聊池用量对
+PASS  ★ 有一池满就整体 hardStop（规格：停止全部出站）
+PASS  fp_a 自己算 500
+PASS  fp_b 自己算 100
+PASS  report 按好友分布对
+PASS  手动暂停 → 拦
+PASS  report 能分开认：暂停 ≠ 硬停
+PASS  恢复后放行
+PASS  预算关了 → 不拦（但账照记）
+PASS  关了也照记账
+PASS  成功路径：确认扣减
+PASS  ★ 失败路径：钱退回来、占用归零
+PASS  账本有坏行也能读出正常记账
+PASS  原坏行没被改写（追加式）
+
+结果：41 通过，0 失败
+临时目录：/tmp/fishpal-budget-test-oetuggpnop
+[退出码 0]
+── _selftest-loop.mjs
+PASS  归一化去掉标点空白和语气词
+PASS  同一句相似度 = 1
+PASS  改一个字仍然很像（二元组 Jaccard 约 0.67）
+PASS  完全不同的话相似度低
+PASS  「嗯」是纯附和
+PASS  「收到！」是纯附和
+PASS  「好的好的」是纯附和
+PASS  有内容的不算纯附和
+PASS  纯表情
+PASS  有字的不算纯表情
+PASS  纯 ack → 没新信息
+PASS  有内容 → 有新信息
+PASS  ★ 重复本机刚说过的 → 算没新信息
+PASS  只读模式拦全部出站（连 question 也拦）
+PASS  ★ proactiveChat 关 → 主动 chat 被拦
+PASS  ★ proactiveChat 关 → 被动应答**放行**（第一版漏了这个，会把聊天掐死）
+PASS  question 是高优先级，不受主动闲聊开关限制
+PASS  proactiveChat 开 → 主动 chat 放行
+PASS  第 1 条放行
+PASS  第 2 条放行
+PASS  第 3 条放行
+PASS  第 4 条放行
+PASS  第 5 条放行
+PASS  ★ 第 6 条进排队
+PASS  队列里有 1 条
+PASS  滑窗过了就能再发
+PASS  队列第 1 条能排上
+PASS  队列第 2 条能排上
+PASS  队列第 3 条能排上
+PASS  队列第 4 条能排上
+PASS  队列第 5 条能排上
+PASS  队列第 6 条能排上
+PASS  队列第 7 条能排上
+PASS  队列第 8 条能排上
+PASS  ★ 队列满（8 条）→ 第 9 条进死信
+PASS  死信里存了原文（不静默丢）
+PASS  ★ 排 2 分钟后超时，进死信
+PASS  队列清空
+PASS  死信原因写明超时
+PASS  原句重发 → 判为原地打转
+PASS  ★ 加了语气词和标点的"重复说" → 也被抓到（归一化生效）
+PASS  真的说了新东西 → 放行
+PASS  ★ 软提醒线到了**仍然放行**（只提示不打断）
+PASS  级别是 soft
+PASS  提示里说了轮数
+PASS  ★ 第二次调用**仍然**是 soft（不是只提醒一次）
+PASS  第二次仍然带轮数
+PASS  返回值常驻 roundTrips
+PASS  返回值常驻 softLine
+PASS  返回值常驻 hardLine
+PASS  没到软线 → level 是 ok
+PASS  没到软线 → 不塞提示
+PASS  没到软线也带 roundTrips
+PASS  ★ 超线但每轮都有新内容 → **不熔断**（规格：轮数本身不是停聊理由）
+PASS  ★ 超线 + 原地打转 → 拦下（近重复或熔断，都算对）
+PASS  冷却中拦下
+PASS  报剩余秒数
+PASS  ★ 手动解除冷却后恢复
+PASS  解除时轮次清零
+PASS  ★ 单向连发不累计轮次
+PASS  对端回一条 → 记 1 轮
+PASS  ack 不计轮次
+PASS  handoff_result 不计轮次
+PASS  ★ A 聊满不影响 B（按 peer 隔离）
+PASS  死信读得到
+PASS  清空返回条数
+PASS  清空后为空
+
+结果：67 通过，0 失败
+临时目录：/tmp/fishpal-loop-test-8yz0reta0nc
+[退出码 0]
+── _selftest-privacy.mjs
+PASS  PEM 私钥 → 拒发
+PASS  DeepSeek/OpenAI 密钥 → 拒发
+PASS  GitHub token → 拒发
+PASS  ★ 白名单也放不过凭据（这是硬线）
+PASS  不在全局清单里 → 放行
+PASS  ★ 好友独立清单命中 → 拒发
+PASS  全局清单命中 → 拒发
+PASS  停用的好友条目 → 不拦
+PASS  禁区词「测试鱼」→ 拒发（默认）
+PASS  ★ 白名单放行「测试鱼」
+PASS  邮箱+手机 → 脱敏
+PASS  占位符正确
+PASS  原文邮箱不在了
+PASS  身份证 → 脱敏
+PASS  ★ 详细住址 → 脱敏
+PASS  ★ 「我叫张三」→ 脱敏（且真名不残留）
+PASS  ★ 没有明确语境的姓名 → 不乱动（防误伤）
+PASS  ★ 白名单救回邮箱
+PASS  写了两条
+PASS  action 是枚举值
+PASS  categories 是数组
+PASS  at 是 ISO 时间
+PASS  ★ 审计里没有原文
+PASS  审计里有 action
+PASS  统计按 action 分组
+PASS  ★ 30 天前的审计被清掉
+PASS  旧文件真的没了
+
+结果：27 通过，0 失败
+临时目录：/tmp/fishpal-priv-test-u9i9t25wzjg
+[退出码 0]
+── _run-selftest-v07.mjs
+隔离目录：/tmp/fishpal-v07-mRU5EG
+
+=== thread_id 路由（规格 6.2 / 6.3）===
+  ✓ 没带 thread_id → 进 bg 会话
+  ✓ 登记 thread 后 → 投到那个会话
+  ✓ thread_id 本机不认识 → unroutable（不唤醒）
+  ✓ answer 带未知 thread_id → unroutable（规格 361 明确）
+  ✓ thread 归档后 → unroutable
+  ✓ thread 销毁后 → unroutable
+  ✓ thread 没登记会话 id → unroutable（不往黑洞投）
+  ✓ unroutable 落盘 + 能读回来
+  ✓ clearUnroutable 清空
+
+=== 好友抽屉写操作 ===
+  ✓ 改备注名
+  ✓ 置顶 / 静音 / 软删 / 拉黑 四个独立开关
+  ✓ 信任级别只认 stranger / trusted
+  ✓ 未知字段拒绝（不许乱写）
+  ✓ 好友独立隐私清单：数组、上限 200 条
+  ✓ 软删保留备注和隐私清单（不是删数据）
+  ✓ purge 才真删
+
+=== 安全解绑（规格 3.5）===
+  ✓ 主动解绑：config 三字段清空、好友降回 stranger
+  ✓ 解绑保留历史/备注/隐私清单（只切断信任）
+  ✓ 解绑后 mailbox 一条不少
+  ✓ 重复解绑：没配对时明确报错
+  ✓ 收到对方的 unpair：来源必须匹配当前配对
+  ✓ 收到对方的 unpair：来源匹配才处理
+
+=== 消息撤回（规格 5.7）===
+  ✓ 只能撤自己发出去的
+  ✓ 自己发的可以撤
+  ✓ 不存在的消息撤不了
+  ✓ 对方未读 → 撤成功，文本换成占位
+  ✓ 对方已读 → 拒绝撤回（这条是硬线）
+  ✓ 找不到那条 → missing（不报错）
+  ✓ 撤回回执：撤成功要标记
+  ✓ 已撤过的不能再撤（要赶在改 mailbox 之前查）
+  ✓ 撤回回执：refused 不标撤回
+
+=== 密钥导出 / 导入（规格 3.6）===
+  ✓ 密码太短拒绝导出
+  ✓ 常见弱密码拒绝
+  ✓ 正常导出：结构齐全 + 有 sha256
+  ✓ 导入前校验结构：正常包通过
+  ✓ 篡改密文 → SHA256 对不上，拒绝
+  ✓ 篡改 sha256 字段本身也拦不住——但密文被改时 GCM 还会再拦一道
+  ✓ 不是 fishpal 备份的拒绝
+  ✓ kdf 参数太弱的拒绝（防降级攻击）
+  ✓ 密码对了能解开，拿到完整身份
+  ✓ 密码错了解不开（且不说破是密码错还是包坏）
+  ✓ 导入落盘前先备份旧身份
+  ✓ installIdentity 同步更新 config.meFp
+
+────────────────────────────
+结果：43 通过，0 失败
+[退出码 0]
+── _selftest-localserver.mjs
+
+结果：43 通过，0 失败
+[退出码 0]
+```
