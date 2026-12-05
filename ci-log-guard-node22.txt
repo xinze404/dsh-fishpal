@@ -1,0 +1,47 @@
+# guard 自测输出
+
+- run: 47533017824
+- node: 22
+- sha: 1d4f61e552e692b9b3267bb432e7423a3a5fada9
+
+```
+[import] lib/index.js 开始
+[import] lib/index.js 完成
+[import] lib/guard.js 开始
+[import] lib/guard.js 完成
+[step] apply 前
+[fishpal] · 宿主没暴露版本号，跳过版本比对（engines.dsh: >=0.2.1-rc.2 <0.3.0）
+[fishpal] 身份 fp_ac0ee687840fe6ea33ac51627fbfa1cf（首次生成）
+[fishpal] 没有配置，已生成空白配置（尚未配对）
+[fishpal] 测试模式（FISHPAL_TEST=1）：跳过传输层
+[fishpal] 出站隐私防护：已挂载 tools/pre-execute
+[fishpal] 工具已注册（26 个）：fishpal_observe / fishpal_privacy / fishpal_memory / fishpal_id / fishpal_pair / fishpal_request / fishpal_accept / fishpal_abort / fishpal_send / fishpal_budget / fishpal_status / fishpal_diag / fishpal_loop / fishpal_unpair / fishpal_recall / fishpal_bottle / fishpal_backup / fishpal_friend / fishpal_thread / fishpal_questions / fishpal_review / fishpal_trust / fishpal_daily_note / fishpal_ui / fishpal_export / fishpal_config
+[step] apply 后
+注册的工具：fishpal_abort / fishpal_accept / fishpal_backup / fishpal_bottle / fishpal_budget / fishpal_config / fishpal_daily_note / fishpal_diag / fishpal_export / fishpal_friend / fishpal_id / fishpal_loop / fishpal_memory / fishpal_observe / fishpal_pair / fishpal_privacy / fishpal_questions / fishpal_recall / fishpal_request / fishpal_review / fishpal_send / fishpal_status / fishpal_thread / fishpal_trust / fishpal_ui / fishpal_unpair
+PASS  fishpal_review 注册了
+PASS  fishpal_trust 注册了
+PASS  fishpal_ui 还在（没被我改坏）
+[step] trust.execute 前
+[step] trust.execute 后
+PASS  没配对 → fishpal_trust 拒绝
+[step] review.list 前
+[step] review.list 后
+PASS  空信箱 → 没有待审
+PASS  待审列表里有 msg_001
+PASS  待审列表带原文预览（主人要先看到内容才能决定）
+PASS  archive → 拒绝阅读
+PASS  拒绝那一条：一个字都没投进会话
+PASS  拒绝后待审清零
+[fishpal] ✅ 投递 question msg_002 → 正在用的会话
+PASS  release → 同意阅读
+PASS  放行那一条：投进会话 1 次
+PASS  投进去的就是那条原文
+PASS  同一条不能放两次（状态已经变了）
+PASS  放不存在的 id → 明确报错
+PASS  archive 不存在的 id → 报错
+PASS  release 不带 id → 提示怎么用
+PASS  卸载时 disposer 全跑完且不抛错（跑了 10 个）
+
+结果：18 通过，0 失败
+临时目录：/tmp/fishpal-e2e-l8s2qh4e8vh
+```
