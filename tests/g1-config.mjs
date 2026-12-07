@@ -50,13 +50,19 @@ const { validateConfig, SCHEMA_VERSION } = await import('../lib/config.js');
   ok('me 是数字 → 报出来', validateConfig({ me: 123, meFp: 'fp_x' }).problems.some((p) => /me 必须/.test(p)));
 }
 
-// ── 3. broker：写坏了要说出来（但有备用）───────────────────────────
+// ── 3. broker：写坏了要说清「这个值不生效」─────────────────────────
+//    ★ 2026-12-07：以前这里断言的是「提到会退备用」—— 那说的是旧行为。
+//      旧行为有两个毛病：① 静默退回默认 broker，人以为自己连的是写的那台；
+//      ② 只认 ws:// http://，写 mqtts:// 会被判非法然后又被静默吃掉。
+//      两个都改了，所以断言跟着改：要说清「不生效」，而且四种协议都认。
 {
   const r = validateConfig({ me: 'x', meFp: 'fp_x', broker: '不是地址' });
   ok('broker 不像地址 → 报出来', r.problems.some((p) => /broker/.test(p)));
-  ok('报的理由里提到会退备用', r.problems.some((p) => /备用/.test(p)));
+  ok('报的理由里说清这个值不生效', r.problems.some((p) => /不会生效/.test(p)));
   ok('broker 没配（undefined）不报', validateConfig({ me: 'x', meFp: 'fp_x' }).problems.length === 0);
-  ok('ws:// 也认', validateConfig({ me: 'x', meFp: 'fp_x', broker: 'ws://localhost:1/mqtt' }).problems.length === 0);
+  for (const u of ['ws://localhost:1/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'mqtt://localhost:1883', 'mqtts://broker.emqx.io:8883']) {
+    ok(`${u.split(':')[0]}:// 认`, validateConfig({ me: 'x', meFp: 'fp_x', broker: u }).problems.length === 0);
+  }
 }
 
 // ── 4. schemaVersion 对不上要说 ─────────────────────────────────────
