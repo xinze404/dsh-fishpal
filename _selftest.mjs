@@ -299,27 +299,60 @@ await ta('发 question → 进 outbox 等确认', async () => {
   if (s.outbox !== 1) throw new Error('outbox 深度 ' + s.outbox);
 });
 
-await ta('chat 不进 outbox（不是可靠消息）', async () => {
+// ★ 2026-12-08（第 4 项）：chat/share/steer 也纳入可靠通道。
+//   这条断言原来写的是「chat 不进 outbox」——那是旧设计，岸拍板改成有 ack 可靠投递了。
+//   断的是"新行为会发生"，不是"旧行为不许变"。
+let chatMsg = null;
+await ta('chat 也进 outbox（本次改成可靠通道）', async () => {
   const before = PA.stats().outbox;
-  await PA.send({ type: 'chat', text: '闲聊不用确认' });
-  if (PA.stats().outbox !== before) throw new Error('chat 竟然进了 outbox');
+  chatMsg = await PA.send({ type: 'chat', text: '聊天也要确认了' });
+  if (PA.stats().outbox !== before + 1) throw new Error('chat 没进 outbox，可靠通道没接上');
 });
 
-await ta('对面收到可靠消息 → 自动回 ack', async () => {
+await ta('对面收到可靠消息 → 自动回 ack（question 与 chat 各一条）', async () => {
   const question = wire.find((w) => w.tag === 'A' && JSON.parse(Buffer.from(w.payload.split('.')[0], 'base64url').toString()).seq > 0);
-  const r = PB.receive(wire[0].payload);
-  if (!r.ok) throw new Error('没收下: ' + r.code);
+  const r1 = PB.receive(wire[0].payload);
+  if (!r1.ok) throw new Error('question 没收下: ' + r1.code);
+  const r2 = PB.receive(wire[1].payload);
+  if (!r2.ok) throw new Error('chat 没收下: ' + r2.code);
   await new Promise((res) => setTimeout(res, 50));
-  const ack = wire.find((w) => w.tag === 'B');
-  if (!ack) throw new Error('对面没回 ack');
+  const acks = wire.filter((w) => w.tag === 'B');
+  if (acks.length < 2) throw new Error(`对面只回了 ${acks.length} 条 ack，chat 那条没被认成可靠消息`);
+  if (!question) throw new Error('找不到 question 的 payload');
 });
 
-await ta('收到 ack → outbox 清空', async () => {
-  const ack = wire.find((w) => w.tag === 'B');
-  const r = PA.receive(ack.payload);
+await ta('收到 ack → 只划掉对应那条，另一条还等着', async () => {
+  const acks = wire.filter((w) => w.tag === 'B');
+  const r = PA.receive(acks[0].payload);
   if (!r.ok) throw new Error('ack 没通过校验: ' + r.code);
   if (!r.ack) throw new Error('没被识别成 ack');
+  if (PA.stats().outbox !== 1) throw new Error('outbox 应为 1（chat 还在等），实际 ' + PA.stats().outbox);
+});
+
+await ta('chat 的 ack 也能清掉它 → outbox 清空，两条都进 acked', async () => {
+  const acks = wire.filter((w) => w.tag === 'B');
+  const r = PA.receive(acks[1].payload);
+  if (!r.ok) throw new Error('chat 的 ack 没通过校验: ' + r.code);
   if (PA.stats().outbox !== 0) throw new Error('outbox 还剩 ' + PA.stats().outbox);
+  const ids = PA.ackedIds();
+  if (ids.length < 2) throw new Error('acked 只记了 ' + ids.length + ' 条');
+  if (!chatMsg || !ids.includes(chatMsg.id)) throw new Error('chat 那条没进 acked');
+});
+
+await ta('手动重发：还在队列里的一条 → 立刻再发一次', async () => {
+  const m = await PA.send({ type: 'question', text: '手动重发测试' });
+  if (PA.stats().outbox !== 1) throw new Error('outbox 应为 1，实际 ' + PA.stats().outbox);
+  const wireBefore = wire.length;
+  const r = await PA.resendOutboxEntry(m.id);
+  if (!r.ok) throw new Error('重发没成：' + r.error);
+  if (wire.length !== wireBefore + 1) throw new Error('没有真的发出去（wire 没多一条）');
+  if (PA.ackedIds().includes(m.id)) throw new Error('还没 ack 就进了 acked');
+});
+
+await ta('手动重发：不在队列的 id → 明确拒绝，不假装成功', async () => {
+  const r = await PA.resendOutboxEntry('msg_not_in_outbox');
+  if (r.ok) throw new Error('不存在的 id 居然报成功');
+  if (!r.error) throw new Error('拒绝没带原因');
 });
 
 await ta('ack 本身不进 mailbox（不污染历史）', async () => {

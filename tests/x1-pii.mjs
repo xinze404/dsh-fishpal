@@ -122,8 +122,11 @@ function typesOf(text) {
 {
   const r = scanPii('普通文字 nothing here');
   ok('无字段时 variants 为 1', r.variants === 1, `实际 ${r.variants}`);
-  const r2 = scanPii('１３８１２３４５６７８'); // 归一化后不同 → 至少两个变体
-  ok('归一化后变体 > 1', r2.variants > 1, `实际 ${r2.variants}`);
+  const r2 = scanPii('１３８１２３４５６７８');
+  // ★ 2026-12-09（外部评审 #5）：现在只扫归一化后的文本，变体固定 1 个 ——
+  //   同一条数据扫两遍会把同一个号数成两个，样本还是残缺的半个地址。
+  ok('归一化文本只扫一遍（不再重复计数）', r2.variants === 1, `实际 ${r2.variants}`);
+  ok('via 标出这是归一化层抓到的', r2.hits.length > 0 && r2.hits.every((h) => h.via === 'normalized'));
 }
 
 console.log('');

@@ -222,6 +222,10 @@ function findUncalledFunctions(raw, file) {
     // 模板字符串里的 `${hhmm(x)}` 是调用，但 stripComments 会把模板内容抹成空格，
     // 用 noComments 统计会把模板里的调用全漏掉（daily.js 的 hhmm/clip 就是这么误报的）。
     // 代价：字符串字面量里出现的 "name(" 也算调用 —— 方向是漏报而不是误报，可接受。
+    // ★ 2026-12-08（外部评审 #16）：以前只数 `name(`，于是 `map(normalize)`、
+    //   `validate: luhnValid` 这种**当值传递**的引用全被当成死函数 —— 误报会让人
+    //   删掉正在用的函数。现在先数词边界出现次数：只要文件里还提到这个名字（不是声明那行），
+    //   就不报「死函数」；真正一个字符都没再出现的才报。
     const callRe = new RegExp(`\\b${name.replace(/[$]/g, '\\$')}\\s*\\(`, 'g');
     let calls = 0;
     let cm;
@@ -231,13 +235,19 @@ function findUncalledFunctions(raw, file) {
       if (cl === declaredLine + 1) continue;
       calls++;
     }
-    if (calls === 0) {
+    const refRe = new RegExp(`\\b${name.replace(/[$]/g, '\\$')}\\b`, 'g');
+    let refs = 0;
+    while ((cm = refRe.exec(raw)) !== null) {
+      if (lineOf(raw, cm.index) === declaredLine + 1) continue;
+      refs++;
+    }
+    if (refs === 0) {
       hits.push({
         kind: 'uncalled-fn',
         file,
         line: li + 1,
         name,
-        message: `顶层函数 ${name}() 定义了但没有任何调用`,
+        message: `顶层函数 ${name}() 定义了但全文件没有任何引用`,
         snippet: rawLines[li]?.trim() ?? '',
       });
     }
@@ -364,6 +374,22 @@ if (JSON_OUT) {
   process.exit(allHits.length ? 1 : 0);
 }
 
+// ────────────────────────────── 基线（2026-12-09）──────────────────────────────
+// 外部评审 #2：115 处空 catch 把整条命令判成失败（exit 1），要进 CI 门禁永远是红的。
+// 做法：scripts/lint-baseline.json 记下「已知有这么多」，只有**超出基线**才失败。
+// 清理掉一些之后，跑 --write-baseline 把数字降下来，门禁就越来越紧。
+const BASELINE_FILE = join(ROOT, 'scripts', 'lint-baseline.json');
+const WRITE_BASELINE = args.includes('--write-baseline');
+let baseline = null;
+if (!WRITE_BASELINE) {
+  try {
+    baseline = JSON.parse(readFileSync(BASELINE_FILE, 'utf8'));
+  } catch {
+    /* 没有基线文件 = 老行为（有任何命中就红） */
+  }
+}
+// --json 模式在上面提前 return 了；走到这里说明是人看的输出
+
 const byKind = {
   'empty-try': '🕳  空 try',
   'empty-catch': '🕳  空 catch',
@@ -380,11 +406,22 @@ for (const h of allHits) {
   (grouped[h.kind] ??= []).push(h);
 }
 
-let total = 0;
+if (WRITE_BASELINE) {
+  const out = {};
+  for (const [kind, list] of Object.entries(grouped)) out[kind] = list.length;
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(BASELINE_FILE, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  console.log(`基线已写入 ${relative(ROOT, BASELINE_FILE)}：${JSON.stringify(out)}`);
+  process.exit(0);
+}
+
+let total = 0; // 超出基线的条数 —— 这个才是失败判据
 for (const [kind, list] of Object.entries(grouped)) {
-  console.log(`${byKind[kind] ?? kind}  ×${list.length}`);
+  const cap = baseline && Number.isFinite(baseline[kind]) ? baseline[kind] : 0;
+  const over = Math.max(0, list.length - cap);
+  total += over;
+  console.log(`${byKind[kind] ?? kind}  ×${list.length}${baseline ? `（基线 ${cap}）` : ''}`);
   for (const h of list) {
-    total++;
     console.log(`  ${h.file}:${h.line}  ${h.message}`);
     if (h.snippet) console.log(`      ${h.snippet}`);
   }
@@ -392,8 +429,15 @@ for (const [kind, list] of Object.entries(grouped)) {
 }
 
 if (total === 0) {
-  console.log('✅ 没扫到「看起来做了、其实没做」的痕迹。');
+  if (baseline) {
+    const saved = Object.entries(baseline)
+      .filter(([k, v]) => Number.isFinite(v) && v > 0 && !(grouped[k]?.length))
+      .map(([k, v]) => `${k}=${v}`);
+    console.log(`✅ 没超出基线${saved.length ? `（${saved.join('、')} 已经清零，可以 --write-baseline 把基线降下来）` : ''}。`);
+  } else {
+    console.log('✅ 没扫到「看起来做了、其实没做」的痕迹。');
+  }
 } else {
-  console.log(`合计 ${total} 处。逐条判断：是有意留的（加注释说明），还是忘了（修）。`);
+  console.log(`越基线 ${total} 处。逐条判断：是有意留的（加注释说明），还是忘了（修）。`);
 }
 process.exit(total ? 1 : 0);

@@ -109,6 +109,10 @@ const SUITES = [
   '_verify-wordfilter-api.mjs',
   // 2026-12-01 多好友分辨：投递包裹带备注名（引号必须转义）+ 全局设置那道门真的能开
   '_verify-peer-name.mjs',
+  // ★ 2026-12-08（0.10.4）：插件本体不再因一个依赖 during import 整个加载失败
+  'tests/c5-cjs-compat.mjs',
+  // ★ 2026-12-08（0.10.4）：多好友 outbox / acked 分文件，互不覆盖 + 手动重发基础
+  'tests/c6-ack-multipeer.mjs',
   // e2e: bottle round-trip (offline, no network). Two independent identities:
   // A drafts+approves -> B verifies (sig/PoW/time-window/tamper) -> B replies -> A has the key.
   // Fills the gap "unit tests cover parts, nobody tested the whole delivery chain".
@@ -165,6 +169,30 @@ const SUITES = [
   // ★ 2026-12-04（X1）：隐私脱敏的补测。扫不出来 = 该藏的东西没藏住。
   'tests/x1-pii.mjs',
 ];
+
+// ★ 2026-12-08（外部评审 #14）：这个列表是手写的，漏过 ui-endpoints / ui-globals 两个文件。
+//   现在目录里凡是没列进来的 tests/*.mjs 自动补在末尾 —— 「写进目录」就等于「会被跑到」。
+//   ★ 例外：需要真 broker 的手动套件（文件头写着 manual only）不自动进来，
+//     否则每次全量都红，红久了就没人看红了。
+const MANUAL_ONLY = new Set(['tests/e2e-pool-live.mjs']);
+try {
+  const onDisk = fs
+    .readdirSync(path.join(root, 'tests'))
+    .filter((f) => f.endsWith('.mjs') && f !== 'run.mjs')
+    .map((f) => 'tests/' + f);
+  const listed = new Set(SUITES.map((s) => s.replace(/\\/g, '/')));
+  for (const f of onDisk) {
+    if (listed.has(f)) continue;
+    if (MANUAL_ONLY.has(f)) {
+      console.log(`  （跳过手动套件：${f}）`);
+      continue;
+    }
+    SUITES.push(f);
+    console.log(`  （自动补进未登记的测试：${f}）`);
+  }
+} catch (e) {
+  console.log('  ⚠ 自动扫 tests 目录失败：' + (e?.message || e));
+}
 
 let totalPass = 0;
 let totalFail = 0;
@@ -229,11 +257,16 @@ for (const f of SUITES) {
   cleanup();
   const out = (r.stdout || '') + (r.stderr || '');
   const m = out.match(/结果：(\d+) 通过，(\d+) 失败/);
-  if (m) {
-    totalPass += Number(m[1]);
-    totalFail += Number(m[2]);
-    if (Number(m[2]) > 0) failedSuites.push(f);
-    console.log(`  ${f.padEnd(30)} ${m[1]} 通过，${m[2]} 失败`);
+  // ★ 2026-12-08（外部评审 #14 的连带）：有些套件用「✅ 全部通过（N 条）」当结尾，
+  //   以前它们被当成「没吐结果」直接判失败 —— 明明全过，报出来是红的。
+  const m2 = m ? null : out.match(/全部通过（(\d+)\s*条）/);
+  if (m || m2) {
+    const p = m ? Number(m[1]) : Number(m2[1]);
+    const f2 = m ? Number(m[2]) : 0;
+    totalPass += p;
+    totalFail += f2;
+    if (f2 > 0) failedSuites.push(f);
+    console.log(`  ${f.padEnd(30)} ${p} 通过，${f2} 失败`);
   } else {
     totalFail += 1;
     failedSuites.push(f);

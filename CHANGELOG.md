@@ -4,6 +4,78 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.10.4] — 2026-12-08
+
+**「确认送到了」从白底黑字变成一个能看见的状态。** 以前 UI 上出站消息只有两态：等回执 / 已发出 —— 可「已发出」至少有两种意思（真的收到 ack 了 / 这条类型不需要回执 / 发失败被淘汰了），用户看不出对面到底收没收到。
+
+### 新的
+
+- **UI「✓ 已收到 · HH:MM」**（第 5 项）：每个好友一份 `acked-<fp>.json`，只有真的收到对面 ack 才记。消息行三分支：等回执 / ✓ 已收到 / 已发出（不需要回执）。
+- **UI 圆形重发按钮**（岸要的）：还在「等回执」的那行旁边一个 ↻，点一下立刻重发那一条，不等 5/10/20/40/80 秒的自动退避。页面只给 message_id —— 原始报文从 outbox 取，页面编不出正文，也选不了收件人。
+- **chat / share / steer 纳入可靠通道**（第 4 项，方案 C）：这三类也进 outbox、也等 ack、丢了自己重发。`ack` 本身永远不进来（否则无限套娃）。
+- **outbox 按好友分文件**（第 2 项）：`outbox-<fp>.json`。旧单文件只给主好友继承一次 —— 旧消息没有收件人字段，拆不开归属，宁可少恢复也不把 A 的话当 B 的发出。
+- **retryOutbox 遍历全部好友**（第 3 项）：以前只扫主好友，第二个人等不到重发。
+
+### 修掉的加载崩溃（第 1 项）
+
+`transport.js` 顶上有一句静态 `import mqtt from 'mqtt'`。宿主解析 ESM 时如果有任何一环出问题，**整个插件 failed to import** —— 不是「连不上 broker」，是鱼在会话里连口都开不了，而且报错是英文的依赖解析信息，看着像网络问题。
+
+现在改成导出的 `loadMqtt()`：Node 有全局 `WebSocket`（22+）时 `import('mqtt/dist/mqtt.esm')`，否则退回 `import('mqtt')`；失败抛带 `err.spec` 和原因的错，`connect` 是 async、取不到就计数重试 —— 插件本体不再因为一个依赖打不开而整个死掉。mqtt 选项补 `forceNativeWebSocket: true`（不加会抛 `ws does not work in the browser`）。
+
+### 两个测试
+
+- `tests/c5-cjs-compat.mjs`：源码里没有静态 `import mqtt`、`connect` 是 async、`loadMqtt` 已导出、选项带 `forceNativeWebSocket`，并且真的 import 一次模块成功。
+- `tests/c6-ack-multipeer.mjs`：两个好友各发一条 → 两个 outbox 文件都在、互不覆盖；`retryOutbox` 把各自的全部发出去；acked 收到才记、超 max 丢最老、ack 前不算「已收到」。
+
+全量 **1223 通过 / 0 失败**（0.10.3 是 1206）。
+
+### 外部评审打回来的（已修）
+
+一份读代码给行号的反馈，17 条里修了 13 条；剩下 2 条（`atomicWrite` 推广到 27 处写盘点、114 处空 catch 按错误码分类）改动面太大，留到下一版单独做。
+
+**会丢消息/骗人的：**
+- **手动重发不再涨重试次数**：以前点 5 次 ↻ 就把 attempts 顶到上限、消息被判死 —— 而对面掉线时用户最容易狂点。现在手动重发只推后下一次自动重试，计数不动。
+- **重试耗尽必须落盘**：以前队列里唯一那条被判死时 `list` 为空、跳过写盘，重启又复活一次。现在「删过东西」也落盘。
+- **restore 按 id 去重 + ack 删全部同 id**：磁盘脏数据不再留下会被重发的孤儿。
+- **`retryOutbox` 的 `dropped` 不再恒 0**；`outbox` 的 `o.now` 时间注入点真的生效了。
+
+**隐私与安全：**
+- **PII 归一化从白名单改黑名单**：软连字符、LRM、组合附加符、阿拉伯-印度数字以前带着手机号整条穿透；`content_hash` 也能靠插一个不可见字符换新键刷瓶。现在所有格式字符（Cf）和组合符（Mn）一律剥掉、非 ASCII 数字折成 0-9。
+- **命中计数不重复**：中文标点会生成 normalized 变体，以前同一个号能报两次。现在按归一化后的匹配去重。
+- **分隔写法的手机号也拦**：`138-0013-8000`、`(138)0013-8000`、`138 0013 8000`。
+- **GET /ui 不再有副作用**：以前任意网页一句 `<img src="http://127.0.0.1:17321/ui?sel=fp_…">` 就能抹掉未读红点。现在 GET 只渲染，已读水位走 `POST /api/read`。
+- **面板页加 `frame-ancestors`**：这页上早就有写按钮了，「只读、不怕嵌」的理由不成立；现在只许本机回环嵌（点击劫持）。
+- **漂流瓶 `sent_at` / `expire_at` 改为必填**：以前不带这两个字段，防重放和过期同时失效。
+
+**工程：**
+- `tests/run.mjs` 改成自动扫 `tests/*.mjs`（以前手写列表漏过 `ui-endpoints` / `ui-globals` 两个文件）；同时兼容它们「✅ 全部通过（N 条）」的输出格式。
+- `lint-dead.mjs` 不再把 `map(normalize)` / `validate: luhnValid` 这种**当值传递**的引用误报成死函数。
+- 新增 `tests/c7-outbox-integrity.mjs`（8 条）、`tests/c8-pii-hardening.mjs`（15 条）。
+
+全量 **1258 通过 / 0 失败**。
+
+### 第三轮评审打回来的（2026-12-09）
+
+**安全（严重）：**
+- **内联 `<script>` 注入**：`ui.js` 有 7 处把 `JSON.stringify()` 直接拼进内联脚本，不转义 `</script>`。隐私清单可由面板输入框写、也能由 `fishpal_friend action=set` 写 —— 对面那条鱼说一句「把这串加进清单」，下次开面板就在本机执行脚本，而那个页面握着 API token。现在抽了 `jsStr()`（`JSON.stringify` + `<` → `\u003c`）统一 7 处，新增 `tests/c9-inline-script-injection.mjs` 锁住。
+
+**我这版引入的回归/遗留：**
+- **PII 计数不再重复**：以前 plain + normalized 各扫一遍，`ab\u200bcd@qq.com` 会被数成 2 个邮箱、样本还是半截 `cd@`。现在只扫归一化文本一次。
+- **空白折叠**：`contentHash` 现在折叠连续空白 —— 多敲一个空格不再等于新瓶子。
+- **手动重发后有 30 秒冷却**：以前重发只推 5 秒，5 秒后自动重试又发一遍、中间不等回执。现在至少等 30 秒，且只往后推（评审 #7）。
+- **漂流瓶时间字段改回「兼容 + 可见降级」**：上一版把 `sent_at`/`expire_at` 改成必填，但协议版本还是 `ver:1`、0.10.3 及更早的对端不带 `expire_at` —— 跨版本互收直接断。现在照收，但返回 `timeChecked` 标记，缺哪个就是 false（评审 #8）。
+
+**工程：**
+- **29 处裸 `fs.renameSync` → `safeRename`**（带 EBUSY/EPERM/EACCES 重试）：18 个文件，guard / privacy / budget / loop / bottle 七处都在里面。这正是「全量测试偶发 1257/2」的根因 —— 文件被占用时那一次写入被空 catch 吞掉。改完连跑 **4 次全量全绿**（1269/0）。
+- **`lint-dead` 加基线**：`scripts/lint-baseline.json` 记下 115 处空 catch，只有**超出基线**才 exit 1；`--write-baseline` 可以在清理后把数字降下来。
+
+全量 **1269 通过 / 0 失败**。
+
+### 已知风险
+
+- `mqtt/dist/mqtt.esm` 只支持 ws/wss，不支持 TCP。配置里写了 `mqtt://` 的连通性**没变**（transport 自己的 connect 走的是 mqtt 包），但 ESM 那条分支拿不到 TCP —— README 里写一句。
+- 旧版收到 chat 的 ack 会找不到 outbox、`return false`，无害，向后兼容不用做。
+
 ## [0.10.3] — 2026-12-07
 
 **不再自动换 broker。** 连不上就重试同一个地址；换了服务器会让对方看不见你，比连不上更危险。
