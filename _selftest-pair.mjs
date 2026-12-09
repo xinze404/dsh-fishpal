@@ -30,6 +30,15 @@ const ok = (cond, label) => {
   }
 };
 
+// ★ 2026-12-09：pending 从「一个 pending.json」改成「pending/<pairingId>.json」
+//   （两笔配对不再互相覆盖）。这里跟着改成按目录判断，而不是查那个已经不存在的文件。
+const hasPending = (dir) => {
+  try {
+    const d = path.join(dir, 'pending');
+    return fs.existsSync(d) && fs.readdirSync(d).some((n) => n.endsWith('.json'));
+  } catch { return false; }
+};
+
 // 造密钥：X25519 用于 ECDH，Ed25519 用于签名
 const { generateKeyPairSync } = await import('node:crypto');
 
@@ -201,13 +210,13 @@ const consumed = P.consumePending();
 ok(consumed && consumed.role === 'requester', 'consumePending 拿到 requester 材料');
 ok(consumed.peerFp === 'fp_' + 'f'.repeat(32), 'consumePending 的 peerFp 对');
 ok(consumed.peerSigningPub === peerId.pub, 'consumePending 的签名公钥对');
-ok(fs.existsSync(path.join(dirA, 'pending.json')) === false, '★ 完成后 pending.json 真的删了（临时私钥没了）');
+ok(hasPending(dirA) === false, '★ 完成后 pending 真的删了（临时私钥没了）');
 
 // B 那边也落
 process.env.FISHPAL_HOME = dirB;
 const consumedB = P.consumePending();
 ok(consumedB && consumedB.role === 'responder', 'B 侧 consumePending 也能拿材料');
-ok(fs.existsSync(path.join(dirB, 'pending.json')) === false, 'B 完成后 pending.json 也删了');
+ok(hasPending(dirB) === false, 'B 完成后 pending 也删了');
 
 // ── ④ 失败清理（规格 3.3）─────────────────────────────────────────────────
 process.env.FISHPAL_HOME = dirA;
@@ -217,9 +226,9 @@ P.startRequest({
   signingPub: myId.pub,
   signingPriv: myId.priv,
 });
-ok(fs.existsSync(path.join(dirA, 'pending.json')) === true, '中止前 pending 存在');
+ok(hasPending(dirA) === true, '中止前 pending 存在');
 P.clearPending();
-ok(fs.existsSync(path.join(dirA, 'pending.json')) === false, 'clearPending 之后文件没了');
+ok(hasPending(dirA) === false, 'clearPending 之后文件没了');
 
 // 没有 pending 时收 response
 process.env.FISHPAL_HOME = dirA;

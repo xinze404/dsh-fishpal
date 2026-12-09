@@ -53,22 +53,35 @@ ok('发送用的是 QOS', /publish\(topicOut,\s*sealed,\s*\{\s*qos:\s*QOS\s*\}/.
 // ── ② 会话：clean 不能写死 true ──────────────────────────────
 // 锚成 `clean: true,`（对象字面量），注释里那句「clean: true」后面跟的是引号，不会命中
 ok('clean 没有写死 true', !/clean:\s*true,/.test(src));
-ok('clean 跟着 stableId 走', /clean:\s*!stableId,/.test(src));
+ok('clean 跟着「有没有持久化 id」走', /clean:\s*!persistedId,/.test(src));
 
-// ── ③ clientId：必须从指纹派生，不能纯随机 ───────────────────
-ok('clientId 从 myFp 派生', /myFp \? 'fishpal_' \+ myFp\.slice\(/.test(src));
-ok('没拿到指纹时才退回随机 ID', /stableId \?\? 'fishpal_' \+ Math\.random\(\)/.test(src));
+// ── ③ clientId：必须随机 + 本地持久化，**绝不能**从 fp 派生 ───
+// ★ 2026-12-09 外部评审 #1 把这条原来的断言推翻了。原来这里要求
+//   「clientId 从 myFp 派生」——那正是漏洞：fp 是公开的（给好友看的 fishpal_id），
+//   而 MQTT [MQTT-3.1.4-2] 规定同 ClientId 的新连接会让 broker 踢掉旧的；
+//   再配 clean:false（继承订阅和离线队列），知道 fp 就能反复顶号，
+//   本人陷入「连上→被踢→重连」死循环，日志里只是正常断线重连。
+//   现在改成断言相反面：不许出现从 myFp 派生，必须走持久化的随机 id。
+ok('clientId 不从 myFp 派生（防顶号）', !/const stableId = myFp \?/.test(src) && !/myFp \? 'fishpal_' \+ myFp\.slice\(/.test(src));
+ok('clientId 走 readOrCreateClientId 持久化', /readOrCreateClientId\(clientIdFile\)/.test(src));
+ok('兜底 clientId 是随机 hex', /crypto\.randomBytes\(\d+\)\.toString\('hex'\)/.test(src));
 
 // ── ④ 三处必须同时存在（防「只修一半」）─────────────────────
 // 只把 qos 提到 1 而 clean 还是 true：broker 重建会话，离线消息照样不存。
-// 只改 clean 而 clientId 随机：broker 认不出是同一个客户端，会话照样是新的。
-const hasStableId = /const stableId = myFp \?/.test(src);
-const hasCleanFollow = /clean: !stableId,/.test(src);
+// 只改 clean 而 id 不持久：broker 认不出是同一个客户端，会话照样是新的。
+const hasPersist = /readOrCreateClientId\(clientIdFile\)/.test(src);
+const hasCleanFollow = /clean: !persistedId,/.test(src);
 const hasQosBoth = /subscribe\(todo, \{ qos: QOS \}/.test(src) && /publish\(topicOut, sealed, \{ qos: QOS \}/.test(src);
-ok('三处同时到位（stableId + clean + 收发 QOS）', hasStableId && hasCleanFollow && hasQosBoth);
+ok('三处同时到位（持久化 id + clean + 收发 QOS）', hasPersist && hasCleanFollow && hasQosBoth);
 
 // ── ⑤ 在线状态那条路本来就该是 QoS 1（别被顺手改成 QOS 时改坏）──
-ok('presence 播报仍是 qos: 1 + retain', /publish\(myPresenceTopic,\s*buildPacket\(myFp,\s*!!online,\s*Date\.now\(\)\),\s*\{\s*qos:\s*1,\s*retain:\s*true\s*\}/.test(src));
+// ★ 2026-12-09 夜：presence 播报**换了形状** —— 原来是 "publish(myPresenceTopic, buildPacket(myFp,…))"
+//   那种「topic 里带 fp、payload 里也带 fp」。现在按好友逐个发密封报文（topic 是 HMAC 假名）。
+//   这条断言早先锁的是旧实现，要跟着改成锁新行为：qos:1 + retain 这两条属性没变。
+ok('presence 播报仍是 qos: 1 + retain（但换成密封 topic）',
+  /client\.publish\(t\.topicOut,\s*buildSealedPacket\(t\.key,[\s\S]{0,80}qos:\s*1[\s\S]{0,40}retain:\s*true/.test(src),
+  '没找到 qos:1 + retain 的密封发布');
+ok('★ presence 播报**不再**往 fp 明文 topic 发', !/publish\(myPresenceTopic/.test(src), '还在发');
 
 // ★ 结尾这两行是 run.mjs 认的格式（它拿 /结果：(\d+) 通过，(\d+) 失败/ 抓数字），
 //   别把「结果：」去掉，不然整套跑起来会报「没吐结果」。
