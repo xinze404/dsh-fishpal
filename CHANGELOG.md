@@ -4,6 +4,83 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.10.5] — 2026-12-09
+
+**这一版修的全是「看不见的洞」——代码里写了，但实际没接上、或者接错了。** 没有新功能，七条都来自一份逐行读代码给出的外部评审，每条都带可复现的证据。
+
+### 1. 吞掉的错误，一条都没落盘
+
+`lib/` 下 100 多处 `catch` 在 0.10.4 换成了 `swallow(where, err)`，注释写着落盘到 `<数据目录>/swallowed.jsonl`。可落盘要 `opts.dataDir`，而全库 **109 处调用，传这个参数的：0 处**。
+
+净效果：错误从「空 catch 沉默」变成「记进一个没人读的内存 Map」。`swallowedStats()` 同样零调用 —— `fishpal_diag` 不读，`fishpal_status` 也不读。测试 `c12-swallow.mjs` 是直接调 `swallow(..., {dataDir})` 验模块本身，测不到接线。
+
+**修法**：`swallow.js` 加模块级 `setSwallowDataDir(dir)`，插件启动时设一次（`index.js` 的 `fhRaw` 那里），之后 109 处调用点不用改，自动写盘。同时 `fishpal_diag` 新增「被吞的错误」一项：总数、前 6 处 where 及其错误码分布、文件大小、连记录都失败的次数。
+
+不传 `opts.dataDir` 也写文件，这是有意的：**调用点不该为了记录错误而人人多带一个参数**，漏一个就是漏一片。
+
+### 2. 那个文件会写进用户名
+
+`swallow.js` 顶上写着「落盘不写 `err.message` 之外的任何东西 —— 路径可能带用户名，那是隐私」。可 `brief(err)` 取的就是 `err.message`，而 fs 错误的 message 正文就是路径：
+
+```
+EPERM: operation not permitted, rename 'C:\Users\<用户名>\.fishpal\friends.json.tmp'
+```
+
+第 1 条没接上时它还没泄；一接上，`swallowed.jsonl` 里就是一堆带 Windows 用户名的路径。
+
+**修法**：`brief()` 里加 `scrubPaths()` —— 盘符路径只留最后一段（`<dir>/friends.json.tmp`），POSIX 绝对路径同理。目录段（用户名住的地方）整个抹掉，文件名留着，调试信息没丢。
+
+### 3. `safeOn` 的「先解绑再挂」是假的
+
+`safe.js` 的注释承诺「同一个回调不会挂两次」。实现是 `remove(event, fn)` —— 但注册上去的是 `handler` 包装，拿原始 `fn` 去 off 永远删不到东西。
+
+实测：同一回调挂两次 → 发一次事件 → `fn` 被调用 **2 次**，`listenerCount = 2`。
+
+它目前零调用点，所以没造成现网问题。但它是 `safe.js` 头部示例里教人用的第一个 API —— 谁照着抄进重连路径，就是消息处理两遍。
+
+**修法**：`WeakMap<emitter, Map<fn, Map<event, handler>>>` 记住真正注册上去的包装函数，重挂时先删旧的那个。用 WeakMap 是因为 emitter 回收时登记表要跟着走，不能拖内存。
+
+### 4. `atomicWrite` 说校验，但没校验
+
+`atomic.js` 顶部引的规格原文写着「先写 .tmp 临时文件，**校验 JSON 合法后**原子 os.replace()」。实现里拿到 `text` 直接 `writeFileSync`。
+
+后果不是当场报错 —— 是下次 `readJsonWithFallback` 静默回退到 `.bak`（只有一句 `console.warn`），表现成人看到的「改了的设置自己又变回去了」。
+
+**修法**：`.json` 目标先 `JSON.parse` 一遍，非法就在碰 `.bak`、`.tmp` 之前抛错。磁盘上什么都不动 —— 宁可这次不保存，也不要把上一份好的换成坏的。非 `.json`（`.jsonl` / `.md`）不校验，`opts.validateJson` 可显式覆盖。
+
+### 5. 包里混进一个 268 KB 的备份文件
+
+`package.json` 的 `files` 是目录粒度 `"lib"`，于是 `lib/ui.js.bak-alert` 一起发了。包从 1799 KB 涨到 2102 KB，多出来的就是它。
+
+**修法**：备份文件删掉，`files` 改成 `"lib/*.js"`。现在 unpacked **1.9 MB**。
+
+### 6. 页面里的空 catch 被基线放行了
+
+`lint-dead` 报「没超出基线」，可基线记的是 **115**，实际只剩 **13** —— 这个门禁早就形同虚设，再往里加一百处空 catch 都不会红。
+
+页面里 `fetch` 失败依旧无声，而这恰好是用户最容易感知成「点了没反应」的那一类。
+
+**修法**：① 4 处静默 fetch 改成 `console.warn`（已读水位上报、放行、拉黑后归档）——失败不挡主流程，但控制台能查到。② 基线用 `--write-baseline` 降到真实的 13，以后新增一处空 catch 就会真的失败。剩下 13 处都是有意静默的（服务端读可选文件、浏览器隐私模式下的 localStorage），各自带注释说明。
+
+### 7. `safe.js` 建好了，定时器没换上去
+
+`safeAsync` / `safeTimer` / `safeOn` / `createBreaker` 在别的文件里调用数都是 **0**。同时 `lib/` 里还有 10 处裸 `setTimeout` / `setInterval` —— `safe.js` 开头写的动机是「定时器里没接住的异常能带走整个进程」，工具建好了但没换上去，那条风险形状原样还在。
+
+其中最要命的是 `transport.js` 三处 `void connect()`：`connect` 是 async，`void` 之后 rejection 没人接，**一次重连失败就是一次 unhandled rejection**。
+
+**修法**：10 处全换 —— `transport.js` 3 处（`safeTimer(() => connect())`，返回的 Promise 被 safeTimer 接住）、`heartbeat.js` 2 处、`index.js` 4 处、`adapter.js` 1 处。取消语义同步改：原来 `clearTimeout(timer)` 的地方改成调用 safeTimer / safeInterval 返回的取消函数。现在 `lib/` 下（除 `safe.js` 自身的实现和浏览器端 `ui.js`）**裸定时器 0**。
+
+### 测试
+
+- 新增 13 条行为验证（不传 dataDir 也落盘、用户名被抹、非法 JSON 被拒且原文件不变、`safeOn` 重复挂只触发一次、同一回调挂不同事件互不干扰）。
+- `lint-dead` 基线 115 → 13。
+- 全量 **1288 通过 / 0 失败**（0.10.4 是 1268）。
+
+### 还没做
+
+- **页面里的 `setTimeout`（约 40 处）没换** —— 那些在浏览器里跑，抛错只废掉那个回调，不会带走 DSH 进程，`safe.js` 也进不了浏览器上下文。
+- **`safeAsync` / `createBreaker` 仍是零调用**。这两样要接到具体业务上才有意义，硬塞一个假调用点不如先空着。
+
 ## [0.10.4] — 2026-12-08
 
 **「确认送到了」从白底黑字变成一个能看见的状态。** 以前 UI 上出站消息只有两态：等回执 / 已发出 —— 可「已发出」至少有两种意思（真的收到 ack 了 / 这条类型不需要回执 / 发失败被淘汰了），用户看不出对面到底收没收到。
