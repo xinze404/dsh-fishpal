@@ -16,7 +16,20 @@ import { execFileSync } from 'node:child_process';
 import { hardenDirAcl } from '../lib/win-acl.js';
 
 /**
- * 读回目录的 DACL（去掉第一行路径，只留 ACE）。
+ * 读回目录的 DACL，返回每条 ACE（**已经扔掉路径前缀**）。
+ *
+ * ★ 为什么不按行号切：`icacls` 的第一行是「路径 + 第一条 ACE 挤在同一行」，
+ *   不是「路径独占一行」。
+ *
+ *       C:\...\foo  NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)
+ *                        BUILTIN\Administrators:(I)(OI)(CI)(F)
+ *
+ *   所以 `slice(1)` 会**把真实存在的第一条 ACE 整个丢掉**。那反而正好能绕过
+ *   这条测试要防的东西：只要 `BUILTIN\Users` 恰好排在第一行，它就被扔了，
+ *   「没有 Users」假通过；而只有一条 ACE 的目录会被解析成 0 条，「DACL 非空」假失败。
+ *
+ *   改成**按形态筛**：ACE 一定带 `:(`（权限串以括号开头）。带它就算一条，
+ *   路径那一段用「前一个空格」切掉。
  *
  * ★ 为什么不比对用户名：中文系统上 `icacls` 输出里的中文路径/账户名会乱码，
  *   拿用户名去 includes 等于在赌编码。改用**不依赖编码的标记**：
@@ -25,12 +38,24 @@ import { hardenDirAcl } from '../lib/win-acl.js';
  */
 function readAclLines(dir) {
   const out = execFileSync('icacls', [dir], { encoding: 'utf8', windowsHide: true });
-  return out
-    .split(/\r?\n/)
-    .slice(1) // 第一行是 "<目录> <path>"
-    .map((l) => l.trim())
-    // 末尾会有 "Successfully processed N files" 这类统计行，不能算进 ACE
-    .filter((l) => l && !/^Successfully|^已成功|^Failure|^失败/i.test(l));
+  const aces = [];
+  for (const raw of out.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    // 末尾的统计行不是 ACE
+    if (/^Successfully|^已成功|^Failure|^失败/i.test(line)) continue;
+    const at = line.indexOf(':(');
+    if (at < 0) continue; // 不是 ACE 行
+    const sp = line.lastIndexOf(' ', at);
+    aces.push(line.slice(sp + 1).trim()); // 切掉首行前面的路径
+  }
+  return aces;
+}
+
+/** 原始输出里出现了几条 ACE（独立数，用来验证解析器没漏）。 */
+function countAcesRaw(dir) {
+  const out = execFileSync('icacls', [dir], { encoding: 'utf8', windowsHide: true });
+  return out.split(/\r?\n/).filter((l) => l.includes(':(')).length;
 }
 
 let pass = 0;
@@ -119,6 +144,20 @@ const isWin = process.platform === 'win32';
       if (acl) {
         const text = acl.join('\n');
         ok('DACL 非空（有一条显式授权）', acl.length > 0);
+
+        // ★★ 解析器自身的回归：**一条 ACE 都不许丢**。
+        //    `icacls` 首行是「路径 + 第一条 ACE」挤在一起，旧实现 `slice(1)` 会把那一条
+        //    整个扔掉 —— 于是「没有 Users」可能假通过、「DACL 非空」可能假失败。
+        //    这里用独立数法（数原始输出里 `:(` 出现几次）对账。
+        let raw = -1;
+        try {
+          raw = countAcesRaw(root);
+        } catch {
+          /* 读不到就跳过这条，不误报 */
+        }
+        if (raw >= 0) {
+          ok('解析到的 ACE 数 == 原始输出里的条数', acl.length === raw, `解析 ${acl.length} / 原始 ${raw}`);
+        }
         ok('DACL 里没有 Users（BUILTIN\\Users / Authenticated Users）', !/Users/i.test(text), text.trim());
         ok('DACL 里没有 Everyone', !/Everyone/i.test(text), text.trim());
         // (I) 是继承标记：继承没断就会带着它。注意 (OI)(CI) 不会误匹配 \(I\)
