@@ -4,6 +4,39 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.11.2] — 2026-12-11
+
+**两个用户可见的 bug，同一个病根：把 ISO 时间字符串当成数字用。**
+
+### 主动提醒永远说「你还一次都没主动跟对面说过话」
+
+`lib/heartbeat.js` 里 `Number(getLastOutAt?.() ?? 0) || 0`。
+
+`getLastOutAt()` 返回的是 `"2026-12-11T13:48:15.420Z"` 这样的字符串，
+`Number("2026-12-11T13:48:15.420Z")` 是 **`NaN`**，`NaN || 0` 就是 **`0`**。
+于是 `lastOutAt` 恒为 0 → `gapH` 恒为 `null` → 提醒永远走「一次都没说」那个分支。
+
+而 mailbox 里躺着 252 条 `out` 记录，最后一条就在最后 200 条里。
+
+修：`index.js` 的 `getLastOutAt` 统一返回毫秒；`heartbeat.js` 再兜一层（数字/字符串都认，认不出才落 0）。
+
+### 好友列表四个全显示「还没聊过」
+
+`lib/index.js` 的 `getPeers` 用 `Object.values(cfg.peers).map((p) => p.fp)`。
+
+但 `cfg.peers` 的结构是 `{ "<fp>": { name, signingPub, exchangePub } }` ——
+**fp 是对象的 key，不是对象里的字段**。`Object.values` 一取就把 key 丢了，
+`p.fp` 恒 `undefined`，`byFp.get(undefined)` 永远落空，四个好友的 `lastAt` 全是 `undefined`。
+
+修：改用 `listPeers(cfg)`（`config.js` 里那个知道 fp 是 key 的函数），
+顺带从 `friends.json` 补 `alias`，`lastAt` 也统一转毫秒。
+
+### 没改的
+
+回执（ack）链路这次一个字节没动。查过了：`enqueue` / `dropAcked` / `reply_to` 字段名都对，
+`acked` 为空是因为**对面从来没回过 ack**（日志里最后一次是在 0.11.1 之前的 12-07）。
+要让「✓ 已收到」出现，得对面也升到有 ack 逻辑的版本。
+
 ## [0.11.1] — 2026-12-09
 
 **只改测试，`lib/` 一个字节没动。** 0.11.0 里新加的 c20 有个解析 bug，正好能绕过它自己要防的东西。
