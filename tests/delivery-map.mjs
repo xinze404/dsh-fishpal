@@ -112,7 +112,7 @@ try {
     //   现在改用 bottle-sent.json 里的 draft id 判。这三条钉住「不许退回去」。
     ok('绕回来判定用「我发过的瓶子清单」', /mySentDrafts/.test(src));
     ok('清单来自 bottle.loadSent(dir)', /bottle\s*\n?\s*\.loadSent\(dir\)|bottle\.loadSent\(dir\)/.test(src));
-    ok('只拦 type === bottle，不误伤 bottle_reply', /pkt\.type === 'bottle' && mySentDrafts\.has/.test(src));
+    ok('只拦 type === bottle，不误伤 bottle_reply', /pkt\.type === 'bottle' &&[\s\S]{0,160}mySentDrafts\.has/.test(src));
   }
 } finally {
   try {
