@@ -4,6 +4,19 @@
 
 > 0.9.0 没有条目（那版的改动散在 git 历史里，不回填）。从 0.9.1 起逐版记录。
 
+## [0.11.4] — 2026-12-18
+
+**DSH Desktop 里点开鱼伴面板白屏。**
+
+`/ui` 的 `Content-Security-Policy` 里 `frame-ancestors` 只放了
+`'self' http://127.0.0.1:* http://localhost:*`（2026-12-08 收口时加的）。
+DSH Desktop 的页面跑在自定义协议源 `dsh-app://app` 上，iframe 嵌 `/ui` 时
+Origin 就是它 —— 不在白名单里，浏览器直接把 iframe 拦下，面板一片白。
+浏览器里单独开 `http://127.0.0.1:17321/ui` 正常（那是回环 HTTP 源）。
+
+修法：`frame-ancestors` 加上 `dsh-app://app dsh-app:`。
+测试里钉了一条（`tests/ui-endpoints.mjs`）。1509 / 0。
+
 ## [0.11.3] — 2026-12-16
 
 **两处漂流瓶的毛病：自己丢的瓶子绕回来被自己捡走；一只瓶子只能收一条回信。**

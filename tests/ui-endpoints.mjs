@@ -52,6 +52,13 @@ ok(
 // ── 反向：后端有但前端没用的，只报告（可能是别的入口在用）──────
 const unused = [...back].filter((n) => !front.has(n)).sort();
 
+// ── 2026-12-18：DSH Desktop 里面板白屏 —— /ui 的 frame-ancestors 没放 Desktop 的协议源 ──
+ok(
+  /frame-ancestors[\s\S]{0,200}dsh-app:\/\/app/.test(srvSrc),
+  '/ui 的 frame-ancestors 放行 dsh-app://app（DSH Desktop）',
+  srvSrc.includes('frame-ancestors') ? '找到了 frame-ancestors 但没有 dsh-app' : '没找到 frame-ancestors',
+);
+
 console.log('');
 console.log('=== 前后端路由对账 ===');
 console.log(`前端用到 ${front.size} 个：${[...front].sort().join(', ')}`);
